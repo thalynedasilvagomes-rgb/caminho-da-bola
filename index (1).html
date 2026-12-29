@@ -1,0 +1,3986 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Caminho da Bola: Simulador de Carreira</title>
+<style>
+/* ===================================================
+   VARIÁVEIS DE COR E TIPOGRAFIA
+   =================================================== */
+:root {
+  --fundo: #0b1110;          /* fundo geral, escuro como estádio à noite */
+  --painel: #131d1a;         /* cartões e painéis */
+  --painel-2: #1a2723;       /* botões e áreas secundárias */
+  --borda: #24352f;          /* linhas divisórias */
+  --texto: #e9efe9;
+  --texto-suave: #9fb3aa;
+  --destaque: #f4c04a;       /* dourado: jogador, overall e ações principais */
+  --vermelho: #e0493d;       /* adversários */
+  --azul: #7fb6e6;           /* companheiros e moral */
+  --verde: #6fd29a;          /* físico */
+  --laranja: #f0935a;        /* relação com o técnico */
+  --grama-1: #1f5c3b;        /* listras do gramado */
+  --grama-2: #1a4f33;
+  --linha: #eaf2e9;          /* linhas do campo */
+  --fonte-titulo: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --fonte-corpo: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* ===================================================
+   BASE
+   =================================================== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--fonte-corpo);
+  font-size: 14px;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+}
+
+/* Coluna estilo aplicativo, com largura máxima de 420px */
+.app {
+  width: 100%;
+  max-width: 420px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fundo);
+  position: relative;
+}
+
+/* ===================================================
+   CABEÇALHO FIXO (sticky)
+   =================================================== */
+.cabecalho {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(11, 17, 16, 0.96);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--borda);
+  padding: 14px 16px 12px;
+}
+
+.cabecalho-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nome-jogador {
+  font-family: var(--fonte-titulo);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.info-jogador {
+  color: var(--texto-suave);
+  font-size: 13px;
+  margin-top: 3px;
+}
+
+.dinheiro {
+  font-family: var(--fonte-titulo);
+  font-size: 17px;
+  color: var(--destaque);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.linha-semana {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 0 10px;
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+
+/* Grade 2x2 com as quatro barras */
+.barras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+
+.barra-rotulo {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--texto-suave);
+  margin-bottom: 4px;
+}
+
+.barra-rotulo strong {
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.barra {
+  height: 7px;
+  border-radius: 99px;
+  background: #0e1714;
+  overflow: hidden;
+}
+
+.barra-preenchimento {
+  height: 100%;
+  width: 0;
+  background: var(--cor, var(--destaque));
+  border-radius: 99px;
+  transition: width 0.5s ease;
+}
+
+/* ===================================================
+   TELA DE CARREIRA (menu entre partidas)
+   =================================================== */
+.tela-carreira {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.feed {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.item {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-left: 3px solid var(--borda);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.item small {
+  color: var(--texto-suave);
+  font-size: 11px;
+}
+
+.item p {
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+
+.item-partida { border-left-color: var(--destaque); }
+.item-evento  { border-left-color: var(--vermelho); }
+.item-treino  { border-left-color: var(--verde); }
+.item-vida    { border-left-color: var(--azul); }
+
+/* Barra de três ações fixa na parte de baixo */
+.acoes {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--fundo);
+  border-top: 1px solid var(--borda);
+}
+
+.botao-acao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 6px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  color: var(--texto);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.botao-acao small {
+  color: var(--texto-suave);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.botao-acao.principal {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: #1a1405;
+}
+
+.botao-acao.principal small { color: #4a3b10; }
+
+.botao-acao:disabled { opacity: 0.4; cursor: default; }
+
+/* ===================================================
+   TELA DA PARTIDA
+   =================================================== */
+.tela-partida {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 24px;
+}
+
+.placar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.placar-time {
+  font-size: 12px;
+  color: var(--texto-suave);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.placar-time.direita { text-align: right; }
+
+.placar-numeros {
+  font-family: var(--fonte-titulo);
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1;
+}
+
+.placar-numeros span {
+  display: block;
+  font-size: 12px;
+  font-family: var(--fonte-corpo);
+  color: var(--destaque);
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-campo {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 14px;
+  border: 1px solid var(--borda);
+  background: var(--grama-2);
+}
+
+.painel {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.painel h2 {
+  font-family: var(--fonte-titulo);
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.painel p {
+  color: var(--texto-suave);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.botao-opcao {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--painel-2);
+  border: 1px solid var(--borda);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.botao-opcao:hover,
+.botao-opcao:focus-visible {
+  border-color: var(--destaque);
+  outline: none;
+}
+
+.botao-opcao strong {
+  color: var(--destaque);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+
+.log {
+  max-height: 150px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+
+.log .log-momento { color: var(--destaque); }
+.log .log-gol { color: var(--verde); }
+
+.resultado-linha {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--borda);
+  font-size: 14px;
+}
+
+.resultado-linha strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--texto);
+}
+
+.nota-grande {
+  font-family: var(--fonte-titulo);
+  font-size: 48px;
+  color: var(--destaque);
+  text-align: center;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===================================================
+   MODAL (eventos, início de carreira, fim de temporada)
+   =================================================== */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(3, 6, 5, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.caixa-modal {
+  background: var(--painel-2);
+  border: 1px solid var(--borda);
+  border-radius: 18px;
+  padding: 20px;
+  max-width: 380px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.caixa-modal h2 {
+  font-family: var(--fonte-titulo);
+  font-size: 21px;
+  line-height: 1.2;
+}
+
+.caixa-modal p {
+  color: var(--texto-suave);
+  line-height: 1.5;
+}
+
+.campo-nome {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  color: var(--texto);
+  font: inherit;
+  padding: 10px 12px;
+}
+
+.campo-nome:focus { outline: 1px solid var(--destaque); }
+
+.botoes-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.botao-modal {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.botao-modal.principal {
+  background: var(--destaque);
+  border-color: var(--destaque);
+  color: #1a1405;
+  font-weight: 600;
+  text-align: center;
+}
+
+.linha-acoes {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.botao-texto {
+  background: none;
+  border: 1px solid var(--borda);
+  border-radius: 99px;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.botao-texto:hover,
+.botao-texto:focus-visible {
+  color: var(--texto);
+  border-color: var(--texto-suave);
+  outline: none;
+}
+
+.botao-texto:disabled { opacity: 0.4; cursor: default; }
+
+/* ===================================================
+   MODO HORIZONTAL (celular deitado ou tela larga)
+   =================================================== */
+@media (orientation: landscape) {
+  .app { max-width: 1100px; }
+
+  /* Cabeçalho compacto: nome e dinheiro; semana e botão; as quatro barras em uma fileira */
+  .cabecalho {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    padding: 8px 18px 6px;
+  }
+  .cabecalho-topo { flex: 1 1 100%; }
+  .nome-jogador { font-size: 18px; }
+  .info-jogador { font-size: 12px; margin-top: 2px; }
+  .dinheiro { font-size: 15px; }
+  .linha-semana { order: 2; flex: 1 1 auto; margin: 2px 0; }
+  .linha-acoes { order: 3; margin: 0; }
+  .barras { order: 4; flex: 1 1 100%; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; }
+  .barra-rotulo { font-size: 11px; margin-bottom: 2px; }
+  .barra { height: 5px; }
+
+  /* Carreira: notícias à esquerda, ações à direita */
+  .tela-carreira { flex-direction: row; }
+  .tela-carreira .feed { flex: 1; min-width: 0; }
+  .tela-carreira .acoes {
+    position: static;
+    grid-template-columns: 1fr;
+    align-content: start;
+    width: 220px;
+    flex-shrink: 0;
+    border-top: none;
+    border-left: 1px solid var(--borda);
+  }
+
+  /* Partida: placar e campo à esquerda, painéis à direita */
+  .tela-partida {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 10px 16px;
+    padding: 10px 18px 16px;
+  }
+  .placar { padding: 8px 12px; }
+  .placar-numeros { font-size: 26px; }
+  .tela-partida > .placar,
+  .tela-partida > .canvas-campo { grid-column: 1; }
+  .tela-partida > .painel { grid-column: 2; }
+  .log { max-height: 200px; }
+}
+
+/* ===================================================
+   ABAS E VIDA PESSOAL (carros e casas)
+   =================================================== */
+.abas {
+  display: flex;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--borda);
+  background: var(--fundo);
+}
+
+.aba-botao {
+  flex: 1;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+
+.aba-botao.ativa {
+  color: var(--destaque);
+  border-bottom-color: var(--destaque);
+  font-weight: 600;
+}
+
+.tela-aba {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 24px;
+  overflow-y: auto;
+}
+
+.conteudo-aba {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.item-bem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--borda);
+}
+
+.item-bem:last-child { border-bottom: none; }
+
+.item-bem-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-bem-info small { color: var(--texto-suave); }
+
+.item-bem .botao-opcao { width: auto; flex-shrink: 0; }
+
+.botao-opcao:disabled { opacity: 0.5; cursor: default; }
+
+/* ===================================================
+   TREINO, ATIVIDADES E RELAÇÕES
+   =================================================== */
+.abas { overflow-x: auto; }
+
+.aba-botao {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.sub-abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sub-aba {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 99px;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.sub-aba.ativa {
+  border-color: var(--destaque);
+  color: var(--destaque);
+}
+
+.botao-opcao.ativa { border-color: var(--destaque); }
+
+.acoes-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grade-habilidades {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.habilidade {
+  background: var(--painel-2);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.habilidade-nome {
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+
+.habilidade-valor {
+  font-family: var(--fonte-titulo);
+  font-size: 24px;
+  color: var(--destaque);
+  font-variant-numeric: tabular-nums;
+}
+
+.item-atividade {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  padding: 16px;
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+.item-atividade small {
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+
+.item-atividade:hover,
+.item-atividade:focus-visible {
+  border-color: var(--destaque);
+  outline: none;
+}
+
+/* ===================================================
+   FICHA, TÉCNICO, TORCIDA E ECONOMIA
+   =================================================== */
+.painel-duplo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.grade-cartoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.cartao-acao {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  padding: 14px;
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cartao-acao strong { font-size: 14px; }
+
+.cartao-acao small {
+  color: var(--texto-suave);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cartao-acao.ativa,
+.cartao-acao:hover,
+.cartao-acao:focus-visible {
+  border-color: var(--destaque);
+  outline: none;
+}
+
+.destaque-numero {
+  font-family: var(--fonte-titulo);
+  font-size: 44px;
+  line-height: 1;
+  color: var(--destaque);
+  font-variant-numeric: tabular-nums;
+}
+
+.notas {
+  display: flex;
+  gap: 6px;
+}
+
+.nota-caixa {
+  flex: 1;
+  background: #2d6b4a;
+  border-radius: 6px;
+  padding: 8px 0;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.radar-caixa svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-preenchimento { transition: none; }
+}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1310">
+<link rel="icon" href="icone-192.png">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ===== CABEÇALHO FIXO ===== -->
+  <header class="cabecalho">
+    <div class="cabecalho-topo">
+      <div>
+        <h1 class="nome-jogador" id="nome-jogador">Jogador</h1>
+        <p class="info-jogador" id="info-jogador"></p>
+      </div>
+      <div class="dinheiro" id="dinheiro">R$ 0</div>
+    </div>
+
+    <div class="linha-acoes">
+      <button class="botao-texto" id="btn-proximo-dia" type="button">Próximo dia</button>
+      <button class="botao-texto" id="btn-config" type="button">Configurações</button>
+      <button class="botao-texto" id="btn-ajuda" type="button">Ajuda</button>
+      <button class="botao-texto" id="btn-nova-carreira" type="button">Nova carreira</button>
+    </div>
+
+    <div class="linha-semana">
+      <span id="semana"></span>
+      <span id="temporada"></span>
+    </div>
+
+    <div class="barras">
+      <div>
+        <div class="barra-rotulo"><span title="Energia para treinar e jogar. Cai com treinos e partidas e sobe a cada dia que passa.">Energia</span><strong id="valor-energia">100</strong></div>
+        <div class="barra"><div class="barra-preenchimento" id="barra-energia" style="--cor: var(--destaque)"></div></div>
+      </div>
+      <div>
+        <div class="barra-rotulo"><span title="Força geral do jogador. Sobe com treinos e bons jogos.">Overall</span><strong id="valor-overall">0</strong></div>
+        <div class="barra"><div class="barra-preenchimento" id="barra-overall" style="--cor: var(--destaque)"></div></div>
+      </div>
+      <div>
+        <div class="barra-rotulo"><span title="Energia do corpo. Treinos e jogos gastam; descanso, alimentação e dias de folga recuperam.">Físico</span><strong id="valor-fisico">0</strong></div>
+        <div class="barra"><div class="barra-preenchimento" id="barra-fisico" style="--cor: var(--verde)"></div></div>
+      </div>
+      <div>
+        <div class="barra-rotulo"><span title="Ânimo e felicidade. Afeta a confiança nas jogadas e a pressão do dia a dia.">Moral</span><strong id="valor-moral">0</strong></div>
+        <div class="barra"><div class="barra-preenchimento" id="barra-moral" style="--cor: var(--azul)"></div></div>
+      </div>
+      <div>
+        <div class="barra-rotulo"><span title="Quanto o técnico confia em você. Define quanto espaço você ganha no time.">Relação com o Técnico</span><strong id="valor-tecnico">0</strong></div>
+        <div class="barra"><div class="barra-preenchimento" id="barra-tecnico" style="--cor: var(--laranja)"></div></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== ABAS ===== -->
+  <nav class="abas" id="abas">
+    <button class="aba-botao ativa" data-aba="inicio" type="button">Início</button>
+    <button class="aba-botao" data-aba="jogador" type="button">Jogador</button>
+    <button class="aba-botao" data-aba="treino" type="button">Treino</button>
+    <button class="aba-botao" data-aba="vida" type="button">Vida</button>
+    <button class="aba-botao" data-aba="relacoes" type="button">Relações</button>
+    <button class="aba-botao" data-aba="atividades" type="button">Atividades</button>
+  </nav>
+
+  <!-- ===== TELA DE CARREIRA (menu entre partidas) ===== -->
+  <main class="tela-carreira" id="tela-carreira">
+    <div class="feed" id="feed" aria-live="polite"></div>
+
+    <nav class="acoes">
+      <button class="botao-acao" id="btn-treinar">
+        Treinar
+        <small>Overall sobe, físico cai</small>
+      </button>
+      <button class="botao-acao" id="btn-descansar">
+        Vida Pessoal / Descanso
+        <small>Recupera físico</small>
+      </button>
+      <button class="botao-acao principal" id="btn-jogar">
+        Jogar Partida
+        <small>Rodada de hoje</small>
+      </button>
+    </nav>
+  </main>
+
+  <!-- ===== TELA DAS ABAS (Jogador, Vida, Relações) ===== -->
+  <main class="tela-aba" id="tela-aba" hidden>
+    <div class="conteudo-aba" id="conteudo-aba"></div>
+  </main>
+
+  <!-- ===== TELA DA PARTIDA ===== -->
+  <main class="tela-partida" id="tela-partida" hidden>
+
+    <div class="placar">
+      <div class="placar-time" id="placar-casa">Seu time</div>
+      <div class="placar-numeros">
+        <span id="placar-texto">0 x 0</span>
+        <span id="placar-minuto">0'</span>
+      </div>
+      <div class="placar-time direita" id="placar-fora">Visitante</div>
+    </div>
+
+    <canvas class="canvas-campo" id="campo" width="760" height="440"
+            role="img" aria-label="Campo de futebol visto de cima, com a posição dos jogadores e da bola"></canvas>
+
+    <!-- Painel dos momentos decisivos -->
+    <section class="painel" id="painel-momento" hidden>
+      <h2 id="titulo-momento"></h2>
+      <p id="texto-momento"></p>
+      <div id="opcoes-momento" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </section>
+
+    <!-- Painel de resultado final -->
+    <section class="painel" id="painel-resultado" hidden>
+      <h2>Apito final</h2>
+      <div class="nota-grande" id="nota-final">6.0</div>
+      <div id="linhas-resultado"></div>
+      <button class="botao-acao principal" id="btn-voltar" style="width:100%">
+        Voltar ao menu
+      </button>
+    </section>
+
+    <section class="painel" id="painel-log">
+      <h2 style="font-size:16px;">Lances da partida</h2>
+      <div class="log" id="log-partida"></div>
+    </section>
+  </main>
+
+  <!-- ===== MODAL GENÉRICO ===== -->
+  <div class="modal" id="modal" hidden>
+    <div class="caixa-modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <h2 id="modal-titulo"></h2>
+      <p id="modal-texto"></p>
+      <input class="campo-nome" id="modal-campo" type="text" maxlength="24" placeholder="Seu nome" hidden />
+      <div class="botoes-modal" id="modal-botoes"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =====================================================================
+   CAMINHO DA BOLA: ÍNDICE DO CÓDIGO
+   (use Ctrl+F com o título de cada seção para ir até ela)
+
+   1. Dados fixos ........... CLUBES, TREINOS, HABILIDADES, ATIVIDADES,
+                              BENS_VIDA, ALIMENTACAO, ESTILOS_VIDA,
+                              MARCAS_PATROCINIO, EVENTOS_* (banco de eventos)
+   2. Estado da carreira .... criarEstadoInicial, salvar/carregar (versão 2)
+   3. Funções auxiliares .... limitar, aleatorio, escolherAleatorio, feed
+   4. Interface base ........ renderizarTudo, modais (com fila), abas
+   5. Partida ............... criarPartida, calcularChance, finalizarPartida,
+                              simularPartidaJogador, entrevista pós-jogo
+   6. Semana e temporada .... avancarSemana, fimDaTemporada, aposentadoria
+   7. Treino e atividades ... treinar, executarTreino, fazerAtividade
+   8. Vida e mercado ........ aba Vida (alimentação, mercado, economia)
+   9. Relações .............. companheiros, família, técnico, torcida, rolo
+  10. Carreira do jogador ... contrato, estatísticas, patrocínios, celular,
+                              transferências, seleção nacional, eventos
+
+   Testes automáticos: node testes/teste-jogo.js
+   (roda o jogo sem navegador e aponta erros de execução)
+   ===================================================================== */
+/* ===================================================
+   CONSTANTES DO JOGO
+   =================================================== */
+const SEMANAS_TEMPORADA = 38;        // número de rodadas por temporada
+const IDADE_INICIAL = 17;            // idade de início da carreira
+const IDADE_APOSENTADORIA = 36;      // ao chegar a esta idade a carreira termina
+const IDADE_FIM_DIRIGENTE = 70;      // treinador e presidente encerram a carreira nesta idade
+const DURACAO_ANIMACAO_MS = 1000;    // duração da animação da jogada
+const INTERVALO_TIMER_MS = 60;       // intervalo do cronômetro da partida
+const MINUTOS_POR_TICK = 0.5;        // minutos de jogo a cada tique do cronômetro
+
+/* Clubes em ordem crescente; o jogador sobe quando o overall atinge o mínimo */
+const CLUBES = [
+  { nome: 'Academia Esperança', divisao: 'Categoria de base', overallMinimo: 0 },
+  { nome: 'Ouro Verde FC',      divisao: 'Série D',           overallMinimo: 50 },
+  { nome: 'Atlético do Sertão', divisao: 'Série C',           overallMinimo: 62 },
+  { nome: 'Real Litoral',       divisao: 'Série B',           overallMinimo: 74 },
+  { nome: 'Metropolitano EC',   divisao: 'Série A',           overallMinimo: 84 }
+];
+
+/* Tipos de momento decisivo, com bônus de chance e posição da bola (coordenadas 0 a 1) */
+const TIPOS_MOMENTO = [
+  { texto: 'Contra-ataque rápido', descricao: 'Dois companheiros correm em direção à área. Você tem a bola no meio-campo adversário.', bonus: 0.05, bola: { x: 0.62, y: 0.5 } },
+  { texto: 'Falta na entrada da área', descricao: 'Falta perigosa a 20 metros do gol. A barreira já está montada.', bonus: -0.03, bola: { x: 0.74, y: 0.5 } },
+  { texto: 'Cruzamento na área', descricao: 'O lateral levanta a bola na área. Você está sozinho na marcação pela frente.', bonus: 0.0, bola: { x: 0.82, y: 0.12 } },
+  { texto: 'Lançamento em profundidade', descricao: 'O volante encontra um espaço atrás da defesa. A bola sobra para você.', bonus: 0.02, bola: { x: 0.6, y: 0.5 } }
+];
+
+/* Ações táticas disponíveis em cada momento decisivo */
+const OPCOES_TATICAS = [
+  { id: 'chute',  texto: 'Chutar colocado',           tipo: 'chute',  modificador: -0.05 },
+  { id: 'drible', texto: 'Driblar marcador',          tipo: 'drible', modificador: -0.15 },
+  { id: 'passe',  texto: 'Tocar para o atacante livre', tipo: 'passe', modificador: 0.10 }
+];
+
+/* Focos de treino disponíveis toda semana.
+   fisicoDelta: negativo gasta físico, positivo recupera.
+   overallFator: quanto do ganho base vira overall. */
+const TREINOS = [
+  { nome: 'Chute', habilidade: 'chute', descricao: 'Finalização e chutes colocados.', frase: 'Treino intenso de finalizações.', fisicoDelta: -12, overallFator: 0.6, tecnicoDelta: 0 },
+  { nome: 'Passe', habilidade: 'passe', descricao: 'Passes curtos e longos com precisão.', frase: 'Treino de passes e troca de bola.', fisicoDelta: -8, overallFator: 0.6, tecnicoDelta: 0 },
+  { nome: 'Drible', habilidade: 'drible', descricao: 'Dribles e controle sob pressão.', frase: 'Treino de dribles e marcação individual.', fisicoDelta: -10, overallFator: 0.6, tecnicoDelta: 0 },
+  { nome: 'Técnica', habilidade: 'tecnica', descricao: 'Domínio de bola e controle corporal.', frase: 'Treino técnico com a comissão.', fisicoDelta: -8, overallFator: 0.6, tecnicoDelta: 2 },
+  { nome: 'Velocidade', habilidade: 'velocidade', descricao: 'Arrancadas e movimentação rápida.', frase: 'Treino de velocidade e explosão.', fisicoDelta: -12, overallFator: 0.4, tecnicoDelta: 0 },
+  { nome: 'Condicionamento', habilidade: 'condicionamento', descricao: 'Resistência. Recupera um pouco de físico.', frase: 'Trabalho de resistência na academia.', fisicoDelta: 5, overallFator: 0.3, tecnicoDelta: 0 }
+];
+
+/* Eventos estilo BitLife disparados em "Vida Pessoal / Descanso".
+   Cada opção altera o estado e devolve a mensagem que vai para o feed. */
+const EVENTOS_VIDA = [
+  {
+    titulo: 'Entrevista na zona mista',
+    texto: 'Um repórter pergunta por que você errou tantos passes na última partida.',
+    opcoes: [
+      { texto: 'Admitir o erro e prometer melhora', efeito: e => { e.moral += 5; e.tecnico += 2; return 'Você admitiu os erros. A imprensa elogiou a postura.'; } },
+      { texto: 'Ignorar a pergunta',                efeito: e => { e.moral -= 3; return 'A manchete do dia falou em arrogância.'; } },
+      { texto: 'Provocar a torcida adversária',     efeito: e => {
+          if (Math.random() < 0.5) { e.moral += 6; return 'A provocação viralizou e a torcida gostou.'; }
+          e.tecnico -= 6; return 'A provocação chegou ao técnico, que ficou irritado.';
+        } }
+    ]
+  },
+  {
+    titulo: 'Convite para a festa',
+    texto: 'Os colegas do elenco marcaram uma festa na casa de um deles. Todo mundo vai.',
+    opcoes: [
+      { texto: 'Ir e curtir até tarde',      efeito: e => { e.moral += 10; e.fisico -= 15; return 'Noite inesquecível com o grupo. Você acordou exausto.'; } },
+      { texto: 'Passar uma hora e ir embora', efeito: e => { e.moral += 5; e.fisico -= 5; return 'Você apareceu, conversou e foi embora cedo.'; } },
+      { texto: 'Recusar e dormir cedo',      efeito: e => { e.fisico += 5; e.moral -= 3; return 'Você preferiu descansar e alguns colegas estranharam.'; } }
+    ]
+  },
+  {
+    titulo: 'Proposta de empresário',
+    texto: 'Um empresário que conhece seu nome quer te representar e promete um contrato de publicidade.',
+    opcoes: [
+      { texto: 'Assinar o contrato', efeito: e => {
+          if (Math.random() < 0.7) { e.dinheiro += 15000; e.moral += 3; return 'Contrato assinado. Recebeu R$ 15.000 de publicidade.'; }
+          e.dinheiro -= 4000; e.moral -= 5; return 'Descobriu-se que o contrato tinha cláusulas abusivas. Você perdeu R$ 4.000 em taxas.';
+        } },
+      { texto: 'Pedir uma semana para pensar', efeito: e => { e.moral += 1; return 'Você pediu tempo. O empresário prometeu ligar de volta.'; } },
+      { texto: 'Recusar com educação',         efeito: e => { e.moral += 2; e.tecnico += 1; return 'Você recusou e ganhou respeito da comissão técnica.'; } }
+    ]
+  },
+  {
+    titulo: 'Ligação da família',
+    texto: 'Sua mãe liga pedindo ajuda com as contas de casa neste mês.',
+    opcoes: [
+      { texto: 'Enviar R$ 5.000', efeito: e => { const pago = Math.min(e.dinheiro, 5000); e.dinheiro -= pago; e.moral += 8; return `Você enviou ${formatarDinheiro(pago)} para casa. Sua família ficou muito grata.`; } },
+      { texto: 'Enviar R$ 1.000', efeito: e => { const pago = Math.min(e.dinheiro, 1000); e.dinheiro -= pago; e.moral += 3; return `Você enviou ${formatarDinheiro(pago)} e combinou de ajudar mais depois.`; } },
+      { texto: 'Dizer que não dá agora', efeito: e => { e.moral -= 6; return 'Você disse que não podia ajudar. O silêncio ao telefone pesou.'; } }
+    ]
+  },
+  {
+    titulo: 'Crise de ansiedade antes da rodada',
+    texto: 'Você sente o coração acelerar e não consegue dormir, pensando na próxima partida.',
+    opcoes: [
+      { texto: 'Conversar com o psicólogo do clube', efeito: e => { e.moral += 6; e.tecnico += 1; return 'O psicólogo ensinou técnicas de respiração. Você se sentiu mais confiante.'; } },
+      { texto: 'Segurar a pressão sozinho',          efeito: e => { e.moral += 1; e.fisico -= 4; return 'Você aguentou sozinho, mas acordou cansado no dia seguinte.'; } },
+      { texto: 'Esconder o problema do técnico',     efeito: e => { e.tecnico -= 6; e.moral -= 4; return 'O técnico percebeu que você estava abalado e ficou desconfiado.'; } }
+    ]
+  },
+  {
+    titulo: 'Novo namoro',
+    condicao: e => !e.relacionamento && !e.rolo,
+    texto: 'Uma pessoa que você conheceu num evento do clube quer sair com você.',
+    opcoes: [
+      { texto: 'Aceitar o convite',                    efeito: e => { const nome = escolherAleatorio(NOMES_PARCEIRO); e.relacionamento = { nome }; e.moral += 8; e.fisico -= 3; return `Você começou a namorar ${nome}. Você está mais feliz fora do campo.`; } },
+      { texto: 'Dizer que está focado na carreira',    efeito: e => { e.tecnico += 3; e.moral -= 2; return 'Você explicou que prefere focar no futebol por enquanto. A pessoa entendeu.'; } },
+      { texto: 'Recusar sem explicação',               efeito: e => { e.moral -= 4; return 'O convite foi recusado e a história virou assunto no vestiário.'; } }
+    ]
+  },
+  {
+    titulo: 'Torcedores na saída do CT',
+    texto: 'Um grupo de torcedores espera por você na porta do centro de treinamento, pedindo fotos e autógrafos.',
+    opcoes: [
+      { texto: 'Atender todos com paciência', efeito: e => { e.moral += 6; e.fisico -= 5; return 'Você ficou mais de uma hora atendendo. Os torcedores saíram felizes.'; } },
+      { texto: 'Tirar só uma foto',           efeito: e => { e.moral += 2; return 'Você tirou uma foto rápida e seguiu para casa.'; } },
+      { texto: 'Passar direto',               efeito: e => { e.moral -= 3; return 'Alguém filmou a cena e o vídeo circulou nas redes sociais.'; } }
+    ]
+  }
+];
+
+/* ===================================================
+   ESTADO DO JOGO
+   =================================================== */
+/* Bens da vida pessoal (valores fictícios, na escala do dinheiro do jogo).
+   Ao comprar, o bônus soma à moral. A manutenção é de 3% do patrimônio por temporada. */
+const BENS_VIDA = {
+  carros: [
+    { id: 'carro-hatch',    nome: 'Hatch compacto',      preco: 3000,   moral: 2 },
+    { id: 'carro-sedan',    nome: 'Sedã executivo',      preco: 12000,  moral: 4 },
+    { id: 'carro-esportivo',nome: 'Esportivo importado', preco: 35000,  moral: 7 },
+    { id: 'carro-super',    nome: 'Supercarro',          preco: 90000,  moral: 10 }
+  ],
+  casas: [
+    { id: 'casa-apto',      nome: 'Apartamento',         preco: 20000,  moral: 3 },
+    { id: 'casa-condominio',nome: 'Casa em condomínio',  preco: 60000,  moral: 6 },
+    { id: 'casa-mansao',    nome: 'Mansão',              preco: 180000, moral: 10 }
+  ],
+  itens: [
+    { id: 'relogio',        nome: 'Relógio de luxo',     preco: 8000,   moral: 3 },
+    { id: 'joias',          nome: 'Joias',               preco: 15000,  moral: 4 }
+  ],
+  chuteiras: [
+    { id: 'chuteira-treino',nome: 'Chuteira de treino',  preco: 800,    moral: 0, habilidades: { chute: 3 } },
+    { id: 'chuteira-elite', nome: 'Chuteira de elite',   preco: 25000,  moral: 2, habilidades: { chute: 6, drible: 4, velocidade: 4 } }
+  ]
+};
+
+/* Alimentação: custo semanal, felicidade, recuperação de físico por semana e bônus no treino (%) */
+const ALIMENTACAO = {
+  fastfood:    { nome: 'Comer fast food',                    custo: 100,   felicidade: 2, recuperacao: -10, treino: 0 },
+  refeitorio:  { nome: 'Refeitório do clube',                custo: 0,     felicidade: 0, recuperacao: 0,   treino: 0 },
+  plano:       { nome: 'Plano básico de alimentação esportiva', custo: 250, felicidade: 0, recuperacao: 30, treino: 3.5 },
+  equilibrada: { nome: 'Alimentação equilibrada',            custo: 1000,  felicidade: 5, recuperacao: 30,  treino: 6 },
+  chef:        { nome: 'Chef particular',                    custo: 15000, felicidade: 5, recuperacao: 45,  treino: 9 }
+};
+
+/* Estilo de vida: custo semanal e felicidade por semana */
+const ESTILOS_VIDA = {
+  discreto:    { nome: 'Vida discreta',       custo: 0,    felicidade: 0 },
+  social:      { nome: 'Vida social',         custo: 500,  felicidade: 1 },
+  celebridade: { nome: 'Vida de celebridade', custo: 5000, felicidade: 3 }
+};
+
+const TERAPIA_CUSTO = 3000;   // valor de cada sessão de terapia
+
+/* Marcas que podem patrocinar o jogador (valor por semana, fictício) */
+const MARCAS_PATROCINIO = [
+  { marca: 'Energia Solar',      valor: 3000 },
+  { marca: 'Tênis Veloz',        valor: 6000 },
+  { marca: 'Bebida Montanha',    valor: 4500 },
+  { marca: 'Banco Central Azul', valor: 9000 }
+];
+
+let abaAtual = 'inicio';  // aba visível: inicio, jogador, treino, vida, relacoes ou atividades
+
+/* ITEM 6: eventos novos. Um evento pode marcar uma escolha (marcar) que libera
+   um evento seguinte (condicao) e é removida quando o desdobramento acontece. */
+function marcar(e, marca) {
+  if (!e.marcas.includes(marca)) e.marcas.push(marca);
+}
+
+function desmarcar(e, marca) {
+  e.marcas = e.marcas.filter(m => m !== marca);
+}
+
+const EVENTOS_NOVOS = [
+  {
+    titulo: 'Patrocínio duvidoso',
+    texto: 'Uma empresa pequena oferece R$ 8.000 para você usar um produto sem explicar a composição.',
+    condicao: e => e.overall >= 50,
+    opcoes: [
+      { texto: 'Aceitar o dinheiro', efeito: e => { e.dinheiro += 8000; marcar(e, 'patrocinio-duvidoso'); return 'Você aceitou e recebeu o pagamento. Logo começaram as dúvidas.'; } },
+      { texto: 'Recusar', efeito: e => { e.moral += 1; return 'Você recusou com educação e seguiu a sua vida.'; } }
+    ]
+  },
+  {
+    titulo: 'Investigação do patrocínio',
+    texto: 'Uma reportagem questiona a empresa que patrocinou você. Os repórteres querem uma resposta.',
+    condicao: e => e.marcas.includes('patrocinio-duvidoso'),
+    opcoes: [
+      { texto: 'Assumir o erro', efeito: e => { desmarcar(e, 'patrocinio-duvidoso'); e.torcida = limitar(e.torcida - 5); e.moral -= 4; return 'Você admitiu que não pesquisou a empresa. A torcida ficou decepcionada, mas o caso perdeu força.'; } },
+      { texto: 'Dizer que não sabia de nada', efeito: e => {
+          desmarcar(e, 'patrocinio-duvidoso');
+          if (Math.random() < 0.5) { e.tecnico -= 4; return 'A história foi desmentida, mas o técnico pediu explicações.'; }
+          e.moral += 2; return 'Ninguém conseguiu provar nada e o assunto foi esquecido.';
+        } }
+    ]
+  },
+  {
+    titulo: 'Companheiro lesionado',
+    texto: 'Um companheiro de equipe sofreu uma lesão grave e está internado.',
+    condicao: e => e.companheiros.length > 0,
+    opcoes: [
+      { texto: 'Visitar no hospital', efeito: e => { const c = e.companheiros[0]; c.relacionamento = limitar(c.relacionamento + 8); e.moral += 2; marcar(e, 'visitou-companheiro'); return `Você visitou ${c.nome}. Ele agradeceu muito a presença.`; } },
+      { texto: 'Mandar uma mensagem', efeito: e => { const c = e.companheiros[0]; c.relacionamento = limitar(c.relacionamento + 3); return `Você mandou uma mensagem para ${c.nome}, que respondeu com um emoji.`; } },
+      { texto: 'Ignorar', efeito: e => { const c = e.companheiros[0]; c.relacionamento = limitar(c.relacionamento - 4); return `Você não procurou ${c.nome}. O grupo percebeu.`; } }
+    ]
+  },
+  {
+    titulo: 'Retorno de um companheiro',
+    texto: 'O companheiro que se machucou está de volta aos treinos e quer agradecer quem apareceu.',
+    condicao: e => e.marcas.includes('visitou-companheiro'),
+    opcoes: [
+      { texto: 'Receber com um abraço', efeito: e => { desmarcar(e, 'visitou-companheiro'); const c = e.companheiros[0]; c.relacionamento = limitar(c.relacionamento + 5); e.moral += 2; return `${c.nome} agradeceu publicamente. O vestiário ficou mais unido.`; } },
+      { texto: 'Dizer que foi só um gesto', efeito: e => { desmarcar(e, 'visitou-companheiro'); e.moral += 1; return 'Vocês conversaram pouco, mas o carinho ficou.'; } }
+    ]
+  },
+  {
+    titulo: 'Convite para a TV',
+    texto: 'Um programa de esportes quer uma entrevista ao vivo com você no fim de semana.',
+    condicao: e => e.overall >= 55,
+    opcoes: [
+      { texto: 'Dar a entrevista', efeito: e => { e.torcida = limitar(e.torcida + 6); e.moral += 3; marcar(e, 'na-tv'); return 'A entrevista foi simpática e muito comentada nas redes.'; } },
+      { texto: 'Recusar', efeito: e => { e.moral -= 1; return 'Você preferiu ficar longe dos holofotes.'; } }
+    ]
+  },
+  {
+    titulo: 'Trecho viralizou',
+    texto: 'Um trecho da sua entrevista virou meme e está sendo compartilhado sem parar.',
+    condicao: e => e.marcas.includes('na-tv'),
+    opcoes: [
+      { texto: 'Aproveitar o momento', efeito: e => { desmarcar(e, 'na-tv'); e.dinheiro += 3000; e.torcida = limitar(e.torcida + 2); return 'Você fez uma publicação e fechou uma parceria rápida de R$ 3.000.'; } },
+      { texto: 'Pedir desculpas', efeito: e => { desmarcar(e, 'na-tv'); e.moral -= 2; e.torcida = limitar(e.torcida + 1); return 'O pedido de desculpas foi bem recebido, mas o assunto durou dias.'; } }
+    ]
+  },
+  {
+    titulo: 'Crise de imprensa',
+    texto: 'Uma manchete exagerada sobre uma sua declaração repercute na cidade inteira.',
+    condicao: e => e.overall >= 60,
+    opcoes: [
+      { texto: 'Responder com calma', efeito: e => { e.moral += 2; return 'Você explicou o que quis dizer e o assunto esfriou.'; } },
+      { texto: 'Responder com raiva', efeito: e => { e.tecnico -= 4; e.torcida = limitar(e.torcida - 3); return 'A resposta irritada rendeu mais manchetes e chamou a atenção do técnico.'; } }
+    ]
+  },
+  {
+    titulo: 'Pedido de empréstimo',
+    texto: 'Um amigo de infância pede R$ 3.000 emprestados para resolver um problema urgente.',
+    condicao: e => e.dinheiro >= 3000,
+    opcoes: [
+      { texto: 'Emprestar', efeito: e => { e.dinheiro -= 3000; marcar(e, 'amigo-ajudado'); return 'Você emprestou o dinheiro. Ele prometeu devolver.'; } },
+      { texto: 'Não emprestar', efeito: e => { e.moral -= 2; return 'Você explicou que não podia ajudar. A amizade esfriou.'; } }
+    ]
+  },
+  {
+    titulo: 'Dívida paga',
+    texto: 'Seu amigo de infância apareceu com o dinheiro emprestado e um pedido de desculpas.',
+    condicao: e => e.marcas.includes('amigo-ajudado'),
+    opcoes: [
+      { texto: 'Receber o dinheiro', efeito: e => { desmarcar(e, 'amigo-ajudado'); e.dinheiro += 3000; return 'Ele devolveu os R$ 3.000, e você sentiu que a amizade valeu a pena.'; } },
+      { texto: 'Dizer que não precisa', efeito: e => { desmarcar(e, 'amigo-ajudado'); e.moral += 3; return 'Você disse que estava tudo bem. Ele agradeceu muito.'; } }
+    ]
+  },
+  {
+    titulo: 'Recado do pai',
+    texto: 'Seu pai liga e pede que você pense em estudar, para garantir o futuro caso o futebol não dê certo.',
+    condicao: e => e.familia.length > 1,
+    opcoes: [
+      { texto: 'Prometer que vai estudar', efeito: e => { const pai = e.familia[1]; pai.relacionamento = limitar(pai.relacionamento + 6); marcar(e, 'promessa-estudo'); return 'Seu pai ficou aliviado com a promessa.'; } },
+      { texto: 'Dizer que vai seguir o sonho', efeito: e => { const pai = e.familia[1]; pai.relacionamento = limitar(pai.relacionamento - 6); e.moral += 3; return 'Seu pai não gostou, mas você se sentiu firme no seu caminho.'; } }
+    ]
+  },
+  {
+    titulo: 'Hora de cumprir a promessa',
+    texto: 'Seu pai pergunta como está a rotina de estudos que você prometeu.',
+    condicao: e => e.marcas.includes('promessa-estudo'),
+    opcoes: [
+      { texto: 'Estudar nas folgas', efeito: e => { desmarcar(e, 'promessa-estudo'); const pai = e.familia[1]; pai.relacionamento = limitar(pai.relacionamento + 5); e.fisico -= 5; e.moral += 2; return 'Você reservou algumas horas por semana para estudar.'; } },
+      { texto: 'Não cumprir', efeito: e => { desmarcar(e, 'promessa-estudo'); const pai = e.familia[1]; pai.relacionamento = limitar(pai.relacionamento - 10); return 'Seu pai ficou decepcionado com a falta de palavra.'; } }
+    ]
+  },
+  {
+    titulo: 'Convite para embaixador',
+    texto: 'Uma ONG de esporte para crianças convida você para ser embaixador do projeto.',
+    condicao: e => e.overall >= 60,
+    opcoes: [
+      { texto: 'Aceitar', efeito: e => { e.torcida = limitar(e.torcida + 4); e.dinheiro += 2000; e.moral += 2; return 'Você visitou escolas e recebeu um cachê simbólico. A torcida gostou.'; } },
+      { texto: 'Recusar', efeito: e => { e.moral -= 1; return 'Você agradeceu, mas disse que não tinha tempo agora.'; } }
+    ]
+  }
+];
+
+const NOMES_FILHO = ['Lucas', 'Miguel', 'Arthur', 'Davi', 'Gabriel', 'Heitor', 'Sofia', 'Helena'];
+const NOMES_PARCEIRO = ['Bia', 'Camila', 'Larissa', 'Juliana', 'Fernanda', 'Bruna'];
+const NOMES_ROLO = ['Ana Paula', 'Luana', 'Thaís', 'Carla', 'Mariana'];
+
+/* Eventos que dependem do estado amoroso: namoro, rolo ou traição.
+   Um evento sem condicao fica sempre disponível. */
+const EVENTOS_RELACIONAMENTO = [
+  {
+    titulo: 'Convite discreto',
+    texto: 'Uma moça que você conheceu numa festa manda mensagem perguntando se você topa um encontro sem compromisso.',
+    condicao: e => !e.relacionamento && !e.rolo,
+    opcoes: [
+      { texto: 'Topar um encontro sem compromisso', efeito: e => { const nome = escolherAleatorio(NOMES_ROLO); e.rolo = { nome }; e.moral += 4; return `Você começou um rolo com ${nome}. Nada sério, e ninguém precisa saber.`; } },
+      { texto: 'Recusar educadamente', efeito: e => { e.tecnico += 1; return 'Você agradeceu, disse que estava focado no time e não respondeu mais.'; } }
+    ]
+  },
+  {
+    titulo: 'O rolo quer mais',
+    texto: 'Seu rolo manda mensagem pedindo para se verem com mais frequência e assumirem algo.',
+    condicao: e => !!e.rolo && !e.relacionamento,
+    opcoes: [
+      { texto: 'Propor um namoro de verdade', efeito: e => { const nome = e.rolo.nome; e.relacionamento = { nome }; e.rolo = null; e.moral += 5; return `Você começou a namorar ${nome}. A relação agora é pública.`; } },
+      { texto: 'Terminar o rolo', efeito: e => { e.rolo = null; e.moral -= 2; return 'Você explicou que não queria nada sério e encerrou a história.'; } },
+      { texto: 'Continuar escondido', efeito: e => {
+          if (Math.random() < 0.4) {
+            const nome = e.rolo.nome; e.rolo = null; e.moral -= 8; e.tecnico -= 4;
+            return `A história com ${nome} vazou e chegou ao técnico.`;
+          }
+          e.moral += 2; return 'Vocês seguiram em segredo, e ninguém percebeu nada.';
+        } }
+    ]
+  },
+  {
+    titulo: 'Mensagem no celular',
+    texto: 'Enquanto você está fora de casa, uma mensagem de alguém do passado aparece na tela do seu celular.',
+    condicao: e => !!e.relacionamento,
+    opcoes: [
+      { texto: 'Responder e marcar um encontro', efeito: e => {
+          if (Math.random() < 0.45) {
+            const nome = e.relacionamento.nome; e.relacionamento = null; e.moral -= 12; e.tecnico -= 3;
+            return `${nome} descobriu a conversa. O namoro acabou e a história chegou à imprensa.`;
+          }
+          e.rolo = { nome: escolherAleatorio(NOMES_ROLO) }; e.moral += 2;
+          return 'Você marcou o encontro e manteve o segredo. Ninguém percebeu.';
+        } },
+      { texto: 'Apagar a mensagem e seguir', efeito: e => { e.moral += 1; return 'Você apagou a mensagem e não respondeu.'; } },
+      { texto: 'Contar tudo para o parceiro', efeito: e => {
+          if (Math.random() < 0.5) {
+            const nome = e.relacionamento.nome; e.relacionamento = null; e.moral -= 6;
+            return `Você contou tudo a ${nome}. O namoro não resistiu.`;
+          }
+          e.moral += 3; return 'Vocês conversaram por horas e decidiram seguir em frente.';
+        } }
+    ]
+  },
+  {
+    titulo: 'Tentar ter um filho',
+    texto: 'Você e seu parceiro conversam sobre formar uma família. Ele quer tentar agora.',
+    condicao: e => !!e.relacionamento && e.filhos.length < 2 && e.idade <= 48,
+    opcoes: [
+      { texto: 'Tentar agora', efeito: e => {
+          if (Math.random() < 0.3) return criarFilho(e);
+          e.moral += 2; return 'Ainda não deu certo, e vocês decidiram tentar de novo mais para frente.';
+        } },
+      { texto: 'Procurar um especialista', efeito: e => {
+          const pago = Math.min(e.dinheiro, 4000);
+          e.dinheiro -= pago;
+          if (Math.random() < 0.55) return criarFilho(e);
+          return `Você pagou ${formatarDinheiro(pago)} ao especialista, mas ainda não veio a gravidez.`;
+        } },
+      { texto: 'Adiar a decisão', efeito: e => { e.moral += 1; return 'Vocês decidiram esperar mais um pouco antes de tentar.'; } }
+    ]
+  },
+  {
+    titulo: 'Data especial',
+    texto: 'Hoje é a data do primeiro encontro de vocês, e seu parceiro espera que você lembre.',
+    condicao: e => !!e.relacionamento,
+    opcoes: [
+      { texto: 'Preparar um jantar especial', efeito: e => { const pago = Math.min(e.dinheiro, 3000); e.dinheiro -= pago; e.moral += 8; return `O jantar custou ${formatarDinheiro(pago)} e a surpresa foi um sucesso.`; } },
+      { texto: 'Mandar uma mensagem carinhosa', efeito: e => { e.moral += 2; return 'Você mandou uma mensagem carinhosa e ele gostou.'; } },
+      { texto: 'Esquecer a data', efeito: e => {
+          if (Math.random() < 0.35) {
+            const nome = e.relacionamento.nome; e.relacionamento = null; e.moral -= 8;
+            return `${nome} se cansou dos esquecimentos e terminou o namoro.`;
+          }
+          e.moral -= 5; return 'Você lembrou só no dia seguinte. A conversa foi tensa, mas o assunto passou.';
+        } }
+    ]
+  }
+];
+
+let estado = criarEstadoInicial('Jogador');  // dados da carreira
+let partida = null;                          // dados da partida em andamento
+let bloqueado = true;                        // impede ações enquanto não há carreira ativa
+
+function criarEstadoInicial(nome) {
+  return {
+    nome,
+    idade: IDADE_INICIAL,
+    temporada: 1,
+    semana: 1,
+    dinheiro: 1200,
+    overall: 45,
+    fisico: 80,
+    moral: 60,
+    tecnico: 50,
+    clube: 0,            // índice em CLUBES
+    jogos: 0,            // jogos do jogador na temporada
+    gols: 0,             // gols do jogador na temporada
+    feed: [],
+    lesao: 0,                // semanas restantes de lesão (0 = saudável)
+    contratoAnos: 1,         // anos restantes de contrato
+    multiplicadorSalario: 1, // aumenta com renovações
+    jogosCarreira: 0,        // jogos em toda a carreira
+    golsCarreira: 0,         // gols em toda a carreira
+    convocacoes: 0,          // convocações para a seleção sub-20
+    relacionamento: null,    // { nome } quando há namoro público
+    rolo: null,              // { nome } quando há um rolo escondido
+    papel: 'jogador',        // 'jogador' | 'treinador' | 'presidente'
+    filhos: [],              // { nome, idade, overall, oferecido }
+    geracao: 1,              // 1 = jogador original, 2 = filho, etc.
+    pai: null,               // nome do jogador anterior, quando a carreira passou para um filho
+    bens: [],                // ids dos bens comprados (carros, casas, itens e chuteiras)
+    habilidades: {           // 0 a 100, aumentam com o treino
+      chute: 40, passe: 40, drible: 40, tecnica: 40, velocidade: 40, condicionamento: 40
+    },
+    torcida: 50,             // apoio da torcida (0 a 100)
+    prestigio: 50,           // prestígio do clube (0 a 100)
+    confiancaTreinador: 50,  // confiança do treinador (0 a 100)
+    ultimasNotas: [],        // notas das últimas partidas
+    chanceExigida: 0,        // partidas com bônus depois de "Exigir uma chance"
+    metaTecnico: 0,          // partidas para a meta do treinador (0 a 4)
+    alimentacao: 'refeitorio',
+    estiloVida: 'discreto',
+    ultimoSalario: 0,
+    propostas: [],          // propostas de clubes: { id, clube, bonus, anos, semanas }
+    assistencias: 0,        // assistências na temporada
+    notasTemporada: [],     // notas de todas as partidas da temporada
+    historico: [],          // resumo de cada temporada concluída
+    ofertasPatrocinio: [],  // marcas interessadas: { id, marca, valor, semanas }
+    patrocinios: [],        // contratos ativos: { id, marca, valor, semanas }
+    mensagens: [],          // celular: { id, de, texto, pedido, lida }
+    cooldownAumento: 0,     // semanas até poder pedir aumento de novo
+    energia: 100,           // energia para treinar e jogar (0 a 100)
+    dia: 1,                 // dia da semana (1 a 7)
+    treinoSemanalFeito: false,  // treino simulado da semana já usado
+    selecao: { convocado: false, jogos: 0, gols: 0, titulos: 0 },  // seleção sub-20
+    marcas: [],             // escolhas que liberam eventos encadeados (ex.: 'na-tv')
+    familia: [
+      { nome: 'Cláudia', papel: 'Mãe', relacionamento: 80 },
+      { nome: 'Roberto', papel: 'Pai', relacionamento: 75 },
+      { nome: 'Lucas', papel: 'Irmão mais novo', relacionamento: 70 }
+    ],
+    companheiros: [
+      { nome: 'Rafael Sousa', posicao: 'Zagueiro', relacionamento: 50 },
+      { nome: 'Thiago Lima', posicao: 'Meio-campista', relacionamento: 45 },
+      { nome: 'Bruno Alves', posicao: 'Meio-campista', relacionamento: 40 },
+      { nome: 'Diego Ramos', posicao: 'Atacante', relacionamento: 55 },
+      { nome: 'Felipe Costa', posicao: 'Goleiro', relacionamento: 60 }
+    ]
+  };
+}
+
+/* ===================================================
+   FUNÇÕES AUXILIARES
+   =================================================== */
+// Limita um número ao intervalo [min, max]; o padrão é 0 a 100
+function limitar(valor, min = 0, max = 100) {
+  return Math.min(max, Math.max(min, valor));
+}
+
+function aleatorio(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function escolherAleatorio(lista) {
+  return lista[Math.floor(Math.random() * lista.length)];
+}
+
+/* Salvamento automático: o progresso fica no navegador e é carregado ao reabrir a página */
+const CHAVE_SAVE = 'caminho-da-bola-save';
+
+// Versão 2 guarda { versao, estado }. Saves antigos (só o estado) continuam sendo lidos,
+// e os campos novos entram com o valor padrão ao carregar (ver Object.assign na inicialização).
+const VERSAO_SAVE = 2;
+
+function salvarJogo() {
+  try {
+    localStorage.setItem(CHAVE_SAVE, JSON.stringify({ versao: VERSAO_SAVE, estado }));
+  } catch (e) { /* armazenamento indisponível */ }
+}
+
+function carregarJogo() {
+  try {
+    const dados = localStorage.getItem(CHAVE_SAVE);
+    if (!dados) return null;
+    const bruto = JSON.parse(dados);
+    if (bruto.versao === undefined) return bruto;          // formato antigo: o próprio estado
+    if (bruto.versao > VERSAO_SAVE) return null;            // save de uma versão mais nova do jogo
+    return bruto.estado;
+  } catch (e) { return null; }
+}
+
+function apagarJogo() {
+  try { localStorage.removeItem(CHAVE_SAVE); } catch (e) { /* armazenamento indisponível */ }
+}
+
+function formatarDinheiro(valor) {
+  return 'R$ ' + Math.round(valor).toLocaleString('pt-BR');
+}
+
+// Mantém overall, físico, moral e relação com o técnico entre 0 e 100
+function corrigirLimites() {
+  estado.overall = limitar(estado.overall);
+  estado.fisico = limitar(estado.fisico);
+  estado.moral = limitar(estado.moral);
+  estado.tecnico = limitar(estado.tecnico);
+  estado.dinheiro = Math.max(0, estado.dinheiro);
+}
+
+/* ===================================================
+   RENDERIZAÇÃO DA TELA DE CARREIRA
+   =================================================== */
+function atualizarBarra(chave, valor) {
+  const v = Math.round(valor);
+  document.getElementById('valor-' + chave).textContent = v;
+  document.getElementById('barra-' + chave).style.width = v + '%';
+}
+
+function renderizarCabecalho() {
+  const clube = CLUBES[estado.clube];
+  document.getElementById('nome-jogador').textContent = estado.nome;
+  const lesao = estado.lesao > 0 ? ' · Lesionado' : '';
+  const namoro = estado.relacionamento ? ` · Namorando ${estado.relacionamento.nome}` : '';
+  const papel = { jogador: 'Jogador', treinador: 'Treinador', presidente: 'Presidente' }[estado.papel] || 'Jogador';
+  const contrato = estado.papel === 'jogador' ? ` · Contrato: ${estado.contratoAnos} ano(s)` : '';
+  document.getElementById('info-jogador').textContent = `${estado.idade} anos · ${papel} · ${clube.nome} (${clube.divisao})${contrato}${namoro}${lesao}`;
+  document.getElementById('dinheiro').textContent = formatarDinheiro(estado.dinheiro);
+  document.getElementById('semana').textContent = `Semana ${estado.semana} de ${SEMANAS_TEMPORADA}`;
+  document.getElementById('temporada').textContent = `Temporada ${estado.temporada}`;
+  atualizarBarra('overall', estado.overall);
+  atualizarBarra('fisico', estado.fisico);
+  atualizarBarra('moral', estado.moral);
+  atualizarBarra('tecnico', estado.tecnico);
+}
+
+function renderizarFeed() {
+  const lista = document.getElementById('feed');
+  lista.textContent = '';
+  estado.feed.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'item item-' + item.tipo;
+    const meta = document.createElement('small');
+    meta.textContent = `Semana ${item.semana} · Temporada ${item.temporada}`;
+    const p = document.createElement('p');
+    p.textContent = item.texto;
+    div.append(meta, p);
+    lista.append(div);
+  });
+}
+
+/* Rótulos das duas ações principais, conforme o papel na carreira */
+const ROTULOS_ACOES = {
+  jogador:    { treinar: ['Treinar', 'Overall sobe, físico cai'], jogar: ['Jogar Partida', 'Rodada de hoje'] },
+  treinador:  { treinar: ['Trabalhar o elenco', 'Reputação e moral sobem'], jogar: ['Dirigir a partida', 'Você comanda o time'] },
+  presidente: { treinar: ['Gerir o clube', 'Reforços, base e patrocínio'], jogar: ['Acompanhar o jogo', 'Rodada de hoje'] }
+};
+
+function definirRotulo(id, [titulo, sub]) {
+  const botao = document.getElementById(id);
+  botao.textContent = titulo;
+  const detalhe = document.createElement('small');
+  detalhe.textContent = sub;
+  botao.append(detalhe);
+}
+
+function atualizarRotulosBotoes() {
+  const rotulos = ROTULOS_ACOES[estado.papel] || ROTULOS_ACOES.jogador;
+  definirRotulo('btn-treinar', rotulos.treinar);
+  definirRotulo('btn-jogar', rotulos.jogar);
+}
+
+function atualizarBotoes() {
+  document.querySelectorAll('.botao-acao').forEach(b => b.disabled = bloqueado);
+  if (estado.lesao > 0) document.getElementById('btn-jogar').disabled = true;
+}
+
+function renderizarTudo() {
+  if (!bloqueado) {
+    salvarJogo();
+    mostrarTutorialSeNecessario();
+  }
+  renderizarCabecalho();
+  atualizarEnergia();
+  atualizarRotulosBotoes();
+  renderizarFeed();
+  atualizarBotoes();
+  if (abaAtual !== 'inicio') renderAba();
+}
+
+// Adiciona uma notícia no topo do feed (no máximo 80 itens)
+function registrarFeed(texto, tipo = 'partida') {
+  estado.feed.unshift({ texto, tipo, semana: estado.semana, temporada: estado.temporada });
+  if (estado.feed.length > 80) estado.feed.pop();
+  renderizarFeed();
+}
+
+/* ===================================================
+   MODAL GENÉRICO
+   =================================================== */
+// Modais chegam numa fila: se um já está aberto, o próximo só aparece quando ele fechar
+const filaModais = [];
+
+function mostrarModal(config) {
+  if (!document.getElementById('modal').hidden) {
+    filaModais.push(config);
+    return;
+  }
+  exibirModal(config);
+}
+
+function exibirModal({ titulo, texto, campoNome = false, botoes }) {
+  document.getElementById('modal-titulo').textContent = titulo;
+  document.getElementById('modal-texto').textContent = texto;
+  const campo = document.getElementById('modal-campo');
+  campo.hidden = !campoNome;
+  campo.value = '';
+
+  const area = document.getElementById('modal-botoes');
+  area.textContent = '';
+  botoes.forEach(b => {
+    const el = document.createElement('button');
+    el.className = 'botao-modal' + (b.principal ? ' principal' : '');
+    el.textContent = b.texto;
+    el.onclick = () => b.acao(campoNome ? (campo.value.trim() || 'Jogador') : undefined);
+    area.append(el);
+  });
+
+  document.getElementById('modal').hidden = false;
+  if (campoNome) campo.focus();
+}
+
+function fecharModal() {
+  document.getElementById('modal').hidden = true;
+  const proximo = filaModais.shift();
+  if (proximo) exibirModal(proximo);
+}
+
+/* ===================================================
+   INÍCIO DE CARREIRA
+   =================================================== */
+/* ===================================================
+   ABAS: JOGADOR, VIDA E RELAÇÕES
+   =================================================== */
+function mostrarAba(aba) {
+  abaAtual = aba;
+  document.querySelectorAll('.aba-botao').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
+  document.getElementById('abas').hidden = false;
+  document.getElementById('tela-carreira').hidden = aba !== 'inicio';
+  document.getElementById('tela-aba').hidden = aba === 'inicio';
+  if (aba !== 'inicio') renderAba();
+  window.scrollTo(0, 0);
+}
+
+function criarElemento(tag, classe, texto) {
+  const el = document.createElement(tag);
+  if (classe) el.className = classe;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+function linhaDado(rotulo, valor) {
+  const linha = criarElemento('div', 'resultado-linha');
+  linha.append(criarElemento('span', null, rotulo), criarElemento('strong', null, valor));
+  return linha;
+}
+
+function renderAba() {
+  const area = document.getElementById('conteudo-aba');
+  area.textContent = '';
+  if (abaAtual === 'jogador') renderAbaJogador(area);
+  else if (abaAtual === 'treino') renderAbaTreino(area);
+  else if (abaAtual === 'vida') renderAbaVida(area);
+  else if (abaAtual === 'relacoes') renderAbaRelacoes(area);
+  else if (abaAtual === 'atividades') renderAbaAtividades(area);
+}
+
+// Radar hexagonal com as seis habilidades (valores de 0 a 100)
+function radarSVG(itens) {
+  const cx = 150, cy = 150, raio = 100;
+  const ponto = (i, fracao) => {
+    const angulo = -Math.PI / 2 + i * Math.PI / 3;
+    return [cx + Math.cos(angulo) * raio * fracao, cy + Math.sin(angulo) * raio * fracao];
+  };
+  const anel = fracao => itens.map((_, i) => ponto(i, fracao).join(',')).join(' ');
+  const area = itens.map((it, i) => ponto(i, Math.max(0, Math.min(100, it.valor)) / 100).join(',')).join(' ');
+  const eixos = itens.map((_, i) => {
+    const [x, y] = ponto(i, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#24352f"/>`;
+  }).join('');
+  const rotulos = itens.map((it, i) => {
+    const [x, y] = ponto(i, 1.2);
+    return `<text x="${x}" y="${y}" text-anchor="middle" fill="#9fb3aa" font-size="11">${it.rotulo}</text>`
+      + `<text x="${x}" y="${y + 14}" text-anchor="middle" fill="#f4c04a" font-size="13" font-weight="700">${Math.round(it.valor)}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">`
+    + `<polygon points="${anel(0.33)}" fill="none" stroke="#24352f"/>`
+    + `<polygon points="${anel(0.66)}" fill="none" stroke="#24352f"/>`
+    + `<polygon points="${anel(1)}" fill="none" stroke="#24352f"/>`
+    + eixos
+    + `<polygon points="${area}" fill="rgba(244,192,74,0.35)" stroke="#f4c04a" stroke-width="2"/>`
+    + rotulos
+    + `</svg>`;
+}
+
+function renderFichaJogador(area) {
+  const clube = CLUBES[estado.clube];
+  const papel = { jogador: 'Jogador', treinador: 'Treinador', presidente: 'Presidente' }[estado.papel] || 'Jogador';
+
+  const topo = criarElemento('div', 'painel-duplo');
+  const ficha = criarElemento('section', 'painel');
+  ficha.append(
+    criarElemento('div', 'destaque-numero', String(Math.round(estado.overall))),
+    criarElemento('p', null, papel),
+    linhaDado('Idade', String(estado.idade)),
+    linhaDado('Felicidade', String(Math.round(estado.moral))),
+    linhaDado('Prestígio', String(Math.round(estado.prestigio)))
+  );
+  const radar = criarElemento('section', 'painel radar-caixa');
+  radar.append(criarElemento('h2', null, 'Habilidades'));
+  const caixa = criarElemento('div');
+  caixa.innerHTML = radarSVG(HABILIDADES.map(h => ({ rotulo: h.rotulo, valor: estado.habilidades[h.chave] })));
+  radar.append(caixa);
+  topo.append(ficha, radar);
+  area.append(topo);
+
+  const dados = criarElemento('section', 'painel');
+  dados.append(
+    criarElemento('h2', null, 'Clube'),
+    linhaDado('Clube', `${clube.nome} (${clube.divisao})`),
+    linhaDado('Dinheiro', formatarDinheiro(estado.dinheiro)),
+    linhaDado('Físico', String(Math.round(estado.fisico))),
+    linhaDado('Relação com o técnico', String(Math.round(estado.tecnico))),
+    linhaDado('Carreira', `${estado.jogosCarreira} jogos · ${estado.golsCarreira} gols`),
+    linhaDado('Convocações (sub-20)', String(estado.convocacoes))
+  );
+  if (estado.papel === 'jogador') dados.append(linhaDado('Contrato', `${estado.contratoAnos} ano(s)`));
+  if (estado.lesao > 0) dados.append(linhaDado('Situação', 'Lesionado'));
+  area.append(dados);
+  if (estado.papel === 'jogador') renderPropostas(area);
+}
+
+// Soma do valor de todos os bens comprados
+function valorDosBens() {
+  return Object.values(BENS_VIDA).flat()
+    .filter(item => estado.bens.includes(item.id))
+    .reduce((total, item) => total + item.preco, 0);
+}
+
+let subAbaVida = 'vida';        // vida, mercado ou economia
+let secaoVida = 'alimentacao';  // alimentacao, estilo ou terapia
+
+function barraSubabas(lista, ativa, aoEscolher) {
+  const barra = criarElemento('div', 'sub-abas');
+  lista.forEach(([id, rotulo]) => {
+    const botao = criarElemento('button', 'sub-aba' + (ativa === id ? ' ativa' : ''), rotulo);
+    botao.type = 'button';
+    botao.onclick = () => aoEscolher(id);
+    barra.append(botao);
+  });
+  return barra;
+}
+
+// Cartão de escolha: um item selecionado por vez
+function cartaoOpcao(titulo, detalhe, preco, selecionado, acao) {
+  const cartao = criarElemento('button', 'cartao-acao' + (selecionado ? ' ativa' : ''));
+  cartao.type = 'button';
+  cartao.append(criarElemento('strong', null, titulo), criarElemento('small', null, detalhe), criarElemento('small', null, preco));
+  cartao.onclick = acao;
+  return cartao;
+}
+
+function renderAbaVida(area) {
+  area.append(barraSubabas([['vida', 'Vida'], ['mercado', 'Mercado'], ['economia', 'Economia']], subAbaVida, id => {
+    subAbaVida = id;
+    renderAba();
+  }));
+  if (subAbaVida === 'vida') renderSecoesVida(area);
+  else if (subAbaVida === 'mercado') renderMercado(area);
+  else renderEconomia(area);
+}
+
+function renderSecoesVida(area) {
+  area.append(barraSubabas([['alimentacao', 'Alimentação'], ['estilo', 'Estilo de vida'], ['terapia', 'Terapia']], secaoVida, id => {
+    secaoVida = id;
+    renderAba();
+  }));
+
+  const grade = criarElemento('div', 'grade-cartoes');
+  if (secaoVida === 'alimentacao') {
+    Object.entries(ALIMENTACAO).forEach(([id, a]) => {
+      const detalhe = `Felicidade ${a.felicidade >= 0 ? '+' : ''}${a.felicidade} · Recuperação ${a.recuperacao >= 0 ? '+' : ''}${a.recuperacao}% · Treino +${a.treino}%`;
+      const preco = a.custo > 0 ? `${formatarDinheiro(a.custo)} por semana` : 'Sem custo';
+      grade.append(cartaoOpcao(a.nome, detalhe, preco, estado.alimentacao === id, () => {
+        estado.alimentacao = id;
+        registrarERender(`Você escolheu ${a.nome.toLowerCase()} para a alimentação.`);
+      }));
+    });
+  } else if (secaoVida === 'estilo') {
+    Object.entries(ESTILOS_VIDA).forEach(([id, s]) => {
+      const preco = s.custo > 0 ? `${formatarDinheiro(s.custo)} por semana` : 'Sem custo';
+      grade.append(cartaoOpcao(s.nome, `Felicidade +${s.felicidade} por semana`, preco, estado.estiloVida === id, () => {
+        estado.estiloVida = id;
+        registrarERender(`Seu estilo de vida agora é: ${s.nome.toLowerCase()}.`);
+      }));
+    });
+  } else {
+    grade.append(cartaoOpcao('Sessão de terapia', 'Melhora a moral de uma vez só.', formatarDinheiro(TERAPIA_CUSTO), false, () => {
+      if (estado.dinheiro < TERAPIA_CUSTO) {
+        registrarERender('Você não tem dinheiro para a sessão de terapia.');
+        return;
+      }
+      estado.dinheiro -= TERAPIA_CUSTO;
+      estado.moral += 8;
+      registrarERender('Você fez uma sessão de terapia e saiu mais leve.');
+    }));
+  }
+  area.append(grade);
+}
+
+// Custos fixos da semana: alimentação e estilo de vida
+function custoSemanalVida() {
+  return (ALIMENTACAO[estado.alimentacao].custo + ESTILOS_VIDA[estado.estiloVida].custo) * multDificuldade().custo;
+}
+
+// Efeitos de alimentação e estilo de vida acontecem a cada semana
+function aplicarEfeitosSemanais() {
+  const dieta = ALIMENTACAO[estado.alimentacao];
+  const estilo = ESTILOS_VIDA[estado.estiloVida];
+  estado.fisico += dieta.recuperacao / 10;
+  estado.moral += (dieta.felicidade + estilo.felicidade) / 10;
+  estado.dinheiro -= custoSemanalVida();
+  estado.dinheiro += receitaPatrocinios();
+  corrigirLimites();
+}
+
+function renderEconomia(area) {
+  const resumo = criarElemento('div', 'grade-cartoes');
+  [
+    ['Fundos disponíveis', formatarDinheiro(estado.dinheiro)],
+    ['Custo semanal', formatarDinheiro(custoSemanalVida())],
+    ['Manutenção dos bens (por temporada)', formatarDinheiro(Math.round(valorDosBens() * 0.03))],
+    ['Último salário pago', formatarDinheiro(estado.ultimoSalario)]
+  ].forEach(([rotulo, valor]) => {
+    const caixa = criarElemento('div', 'cartao-acao');
+    caixa.append(criarElemento('small', null, rotulo), criarElemento('strong', null, valor));
+    resumo.append(caixa);
+  });
+  area.append(resumo);
+
+  const despesas = criarElemento('section', 'painel');
+  despesas.append(criarElemento('h2', null, 'Despesas semanais'));
+  despesas.append(
+    linhaDado('Alimentação', formatarDinheiro(ALIMENTACAO[estado.alimentacao].custo)),
+    linhaDado('Estilo de vida', formatarDinheiro(ESTILOS_VIDA[estado.estiloVida].custo))
+  );
+  area.append(despesas);
+
+  const receitas = criarElemento('section', 'painel');
+  receitas.append(criarElemento('h2', null, 'Receitas'));
+  receitas.append(
+    linhaDado('Salário da última partida', formatarDinheiro(estado.ultimoSalario)),
+    linhaDado('Patrocínios por semana', formatarDinheiro(receitaPatrocinios())),
+    linhaDado('Bilheteria da última partida', formatarDinheiro(estado.ultimaBilheteria || 0))
+  );
+  area.append(receitas);
+}
+
+function renderMercado(area) {
+  const topo = criarElemento('section', 'painel');
+  topo.append(
+    criarElemento('h2', null, 'Vida pessoal'),
+    criarElemento('p', null, `Patrimônio: ${formatarDinheiro(valorDosBens())}. A manutenção custa 3% desse valor a cada temporada.`)
+  );
+  area.append(topo);
+
+  const titulos = { carros: 'Veículos', casas: 'Casas', itens: 'Itens', chuteiras: 'Chuteiras' };
+  Object.keys(titulos).forEach(categoria => {
+    const titulo = titulos[categoria];
+    const lista = BENS_VIDA[categoria];
+    const bloco = criarElemento('section', 'painel');
+    bloco.append(criarElemento('h2', null, titulo));
+    lista.forEach(item => bloco.append(cardBem(item)));
+    area.append(bloco);
+  });
+}
+
+function cardBem(item) {
+  const comprado = estado.bens.includes(item.id);
+  const card = criarElemento('div', 'item-bem');
+  const info = criarElemento('div', 'item-bem-info');
+  info.append(
+    criarElemento('strong', null, item.nome),
+    criarElemento('small', null, `${formatarDinheiro(item.preco)} · +${item.moral} de moral`)
+  );
+  const botao = criarElemento('button', 'botao-opcao', comprado ? 'Comprado' : 'Comprar');
+  botao.type = 'button';
+  botao.disabled = comprado;
+  botao.onclick = () => comprarBem(item);
+  card.append(info, botao);
+  return card;
+}
+
+function comprarBem(item) {
+  if (estado.bens.includes(item.id)) return;
+  if (estado.dinheiro < item.preco) {
+    registrarFeed(`Você não tem dinheiro para comprar ${item.nome}.`, 'vida');
+    renderizarTudo();
+    return;
+  }
+  estado.dinheiro -= item.preco;
+  estado.bens.push(item.id);
+  if (item.habilidades) {
+    Object.entries(item.habilidades).forEach(([chave, bonus]) => {
+      estado.habilidades[chave] = Math.min(100, estado.habilidades[chave] + bonus);
+    });
+  }
+  estado.moral += item.moral;
+  corrigirLimites();
+  registrarFeed(`Você comprou ${item.nome} por ${formatarDinheiro(item.preco)}.`, 'vida');
+  renderizarTudo();
+}
+
+let subAbaRelacoes = 'companheiros';   // companheiros, privada, tecnico ou torcida
+let companheiroSelecionado = 0;
+
+function renderAbaRelacoes(area) {
+  const subs = [['companheiros', 'Companheiros'], ['privada', 'Vida privada'], ['tecnico', 'Técnico'], ['torcida', 'Torcida']];
+  const barra = criarElemento('div', 'sub-abas');
+  subs.forEach(([id, rotulo]) => {
+    const botao = criarElemento('button', 'sub-aba' + (subAbaRelacoes === id ? ' ativa' : ''), rotulo);
+    botao.type = 'button';
+    botao.onclick = () => { subAbaRelacoes = id; renderAba(); };
+    barra.append(botao);
+  });
+  area.append(barra);
+
+  if (subAbaRelacoes === 'companheiros') renderSubCompanheiros(area);
+  else if (subAbaRelacoes === 'privada') renderSubPrivada(area);
+  else if (subAbaRelacoes === 'tecnico') renderSubTecnico(area);
+  else renderSubTorcida(area);
+}
+
+function registrarERender(texto) {
+  corrigirLimites();
+  registrarFeed(texto, 'vida');
+  renderizarTudo();
+}
+
+function renderSubCompanheiros(area) {
+  const lista = criarElemento('section', 'painel');
+  lista.append(criarElemento('h2', null, 'Companheiros de equipe'));
+  estado.companheiros.forEach((c, i) => {
+    const botao = criarElemento('button', 'botao-opcao' + (i === companheiroSelecionado ? ' ativa' : ''));
+    botao.type = 'button';
+    botao.append(
+      criarElemento('span', null, `${c.nome} · ${c.posicao}`),
+      criarElemento('strong', null, String(Math.round(c.relacionamento)))
+    );
+    botao.onclick = () => { companheiroSelecionado = i; renderAba(); };
+    lista.append(botao);
+  });
+  area.append(lista);
+
+  const c = estado.companheiros[companheiroSelecionado];
+  const detalhe = criarElemento('section', 'painel');
+  detalhe.append(
+    criarElemento('h2', null, c.nome),
+    linhaDado('Posição', c.posicao),
+    linhaDado('Relacionamento', String(Math.round(c.relacionamento)))
+  );
+  const acoes = criarElemento('div', 'acoes-item');
+  [['Conversar', 'conversar'], ['Treinar juntos', 'treinar'], ['Sair juntos', 'sair'], ['Brigar', 'brigar']].forEach(([rotulo, tipo]) => {
+    const botao = criarElemento('button', 'botao-opcao', rotulo);
+    botao.type = 'button';
+    botao.onclick = () => interagirCompanheiro(c, tipo);
+    acoes.append(botao);
+  });
+  detalhe.append(linhaDado('Rivalidade', String(Math.round(c.rivalidade || 0))));
+  if (c.conflito) {
+    const resolver = criarElemento('button', 'botao-modal principal', 'Resolver conflito de vestiário');
+    resolver.type = 'button';
+    resolver.onclick = () => {
+      c.conflito = false;
+      c.rivalidade = limitar((c.rivalidade || 0) - 30);
+      c.relacionamento = limitar(c.relacionamento + 5);
+      registrarERender(`Você conversou com ${c.nome} e o clima no vestiário melhorou.`);
+    };
+    detalhe.append(resolver);
+  }
+  detalhe.append(acoes);
+  area.append(detalhe);
+}
+
+function interagirCompanheiro(c, tipo) {
+  const e = estado;
+  let texto;
+  if (tipo === 'conversar') {
+    c.relacionamento = limitar(c.relacionamento + 5);
+    texto = `Você conversou com ${c.nome} depois do treino.`;
+  } else if (tipo === 'treinar') {
+    c.relacionamento = limitar(c.relacionamento + 3);
+    e.habilidades.passe = Math.min(100, e.habilidades.passe + 0.5);
+    e.fisico -= 5;
+    texto = `Vocês treinaram juntos. Seu passe melhorou um pouco com ${c.nome}.`;
+  } else if (tipo === 'sair') {
+    c.relacionamento = limitar(c.relacionamento + 6);
+    e.moral += 2;
+    e.fisico -= 3;
+    texto = `Você saiu com ${c.nome}. A amizade ficou mais forte.`;
+  } else {
+    c.relacionamento = limitar(c.relacionamento - 15);
+    c.rivalidade = limitar((c.rivalidade || 0) + 20);
+    e.moral -= 3;
+    e.tecnico -= 2;
+    texto = `Você discutiu feio com ${c.nome}. O vestiário percebeu.`;
+  }
+  registrarERender(texto);
+}
+
+function renderSubPrivada(area) {
+  const casa = criarElemento('section', 'painel');
+  casa.append(
+    criarElemento('h2', null, 'Vida privada'),
+    linhaDado('Namoro', estado.relacionamento ? estado.relacionamento.nome : 'Solteiro(a)'),
+    linhaDado('Filhos', estado.filhos.length ? String(estado.filhos.length) : 'Nenhum')
+  );
+  area.append(casa);
+
+  const familia = criarElemento('section', 'painel');
+  familia.append(criarElemento('h2', null, 'Família'));
+  estado.familia.forEach(f => familia.append(cardFamilia(f)));
+  area.append(familia);
+
+  if (estado.filhos.length) {
+    const filhos = criarElemento('section', 'painel');
+    filhos.append(criarElemento('h2', null, 'Filhos'));
+    estado.filhos.forEach(f => filhos.append(linhaDado(f.nome, `${f.idade} anos · overall ${Math.round(f.overall)}`)));
+    area.append(filhos);
+  }
+}
+
+function cardFamilia(f) {
+  const card = criarElemento('div', 'item-bem');
+  const info = criarElemento('div', 'item-bem-info');
+  info.append(
+    criarElemento('strong', null, f.nome),
+    criarElemento('small', null, `${f.papel} · relacionamento ${Math.round(f.relacionamento)}`)
+  );
+  const acoes = criarElemento('div', 'acoes-item');
+  [['Ligar', 'ligar'], ['Enviar R$ 3.000', 'enviar'], ['Presente R$ 1.500', 'presente']].forEach(([rotulo, tipo]) => {
+    const botao = criarElemento('button', 'botao-opcao', rotulo);
+    botao.type = 'button';
+    botao.onclick = () => interagirFamilia(f, tipo);
+    acoes.append(botao);
+  });
+  card.append(info, acoes);
+  return card;
+}
+
+function interagirFamilia(f, tipo) {
+  const e = estado;
+  let texto;
+  if (tipo === 'ligar') {
+    f.relacionamento = limitar(f.relacionamento + 4);
+    texto = `Você ligou para ${f.nome}. Conversaram por um bom tempo.`;
+  } else if (tipo === 'enviar') {
+    const pago = Math.min(e.dinheiro, 3000);
+    e.dinheiro -= pago;
+    f.relacionamento = limitar(f.relacionamento + 8);
+    texto = `Você enviou ${formatarDinheiro(pago)} para ${f.nome}.`;
+  } else if (e.dinheiro < 1500) {
+    texto = `Você não tem dinheiro para comprar um presente para ${f.nome}.`;
+  } else {
+    e.dinheiro -= 1500;
+    f.relacionamento = limitar(f.relacionamento + 5);
+    e.moral += 1;
+    texto = `Você deu um presente para ${f.nome}.`;
+  }
+  registrarERender(texto);
+}
+
+function renderSubTecnico(area) {
+  const relacao = estado.tecnico >= 70 ? 'Parceiro' : estado.tecnico >= 50 ? 'Profissional' : estado.tecnico >= 30 ? 'Frio' : 'Hostil';
+  const confianca = estado.confiancaTreinador >= 80 ? 'Indispensável' : estado.confiancaTreinador >= 50 ? 'Confiável' : 'Em dúvida';
+
+  const painel = criarElemento('div', 'painel-duplo');
+  const esquerda = criarElemento('section', 'painel');
+  esquerda.append(
+    criarElemento('h2', null, 'Técnico principal'),
+    linhaDado('Relacionamento', `${relacao} · ${Math.round(estado.tecnico)}`),
+    linhaDado('Confiança do treinador', `${confianca} · ${Math.round(estado.confiancaTreinador)}`),
+    linhaDado('Meta de partidas', `${estado.metaTecnico}/5`),
+    criarElemento('h2', null, 'Últimas partidas')
+  );
+  const notas = criarElemento('div', 'notas');
+  if (estado.ultimasNotas.length === 0) {
+    esquerda.append(criarElemento('p', null, 'Você ainda não jogou nenhuma partida.'));
+  } else {
+    estado.ultimasNotas.forEach(n => notas.append(criarElemento('div', 'nota-caixa', n.toFixed(1))));
+    esquerda.append(notas);
+  }
+
+  const acoes = criarElemento('div', 'grade-cartoes');
+  acoes.append(
+    cartaoOpcao('Mudar de posição', 'Adapte-se a outra função em campo. Reduz a confiança do treinador.', 'Confiança -30', false, () => {
+      estado.confiancaTreinador = limitar(estado.confiancaTreinador - 30);
+      estado.habilidades.passe = Math.min(100, estado.habilidades.passe + 2);
+      registrarERender('Você passou a jogar em outra posição. Aprendeu novas funções.');
+    }),
+    cartaoOpcao('Exigir uma chance', 'Mostre seu valor nas próximas três partidas pelo clube.', 'Nota +0,5 nas próximas 3 partidas', estado.chanceExigida > 0, () => {
+      estado.chanceExigida = 3;
+      estado.confiancaTreinador = limitar(estado.confiancaTreinador - 5);
+      registrarERender('Você pediu uma chance. O treinador vai observar as próximas três partidas.');
+    }),
+    cartaoOpcao('Conversar com o técnico', 'Fale sobre seu desenvolvimento e seus objetivos.', 'Relação +3', false, () => {
+      estado.tecnico += 3;
+      estado.moral += 1;
+      registrarERender('Você conversou com o técnico sobre o seu desenvolvimento.');
+    }),
+    cartaoOpcao('Pedir mais minutos', 'Quem tem boa relação com o técnico ganha uma chance a mais.', 'Relação precisa ser 60 ou mais', false, () => {
+      if (estado.tecnico >= 60) {
+        estado.moral += 3;
+        registrarERender('O técnico deu uma chance a mais e prometeu observar você.');
+      } else {
+        estado.tecnico -= 3;
+        registrarERender('O técnico não gostou do pedido e manteve a escalação.');
+      }
+    })
+  );
+
+  painel.append(esquerda, acoes);
+  area.append(painel);
+}
+
+function renderSubTorcida(area) {
+  const t = estado.torcida;
+  const titulo = t >= 80 ? 'Ídolo da torcida' : t >= 60 ? 'Querida pela torcida' : t >= 40 ? 'Apoio dividido' : 'Torcida insatisfeita';
+
+  const painel = criarElemento('div', 'painel-duplo');
+  const esquerda = criarElemento('section', 'painel');
+  esquerda.append(
+    criarElemento('h2', null, 'Apoio da torcida'),
+    criarElemento('div', 'destaque-numero', String(Math.round(t))),
+    criarElemento('p', null, titulo),
+    linhaDado('Prestígio do clube', String(Math.round(estado.prestigio)))
+  );
+
+  const acoes = criarElemento('div', 'grade-cartoes');
+  acoes.append(
+    cartaoOpcao('Sessão de autógrafos', 'Encontre a torcida e dê atenção aos fãs.', 'Torcida +5 · Físico -3', false, () => {
+      estado.torcida = limitar(estado.torcida + 5);
+      estado.fisico -= 3;
+      registrarERender('Você ficou um tempo dando autógrafos. A torcida agradeceu.');
+    }),
+    cartaoOpcao('Visita ao hospital', 'Visite e apoie os pacientes do clube.', 'Torcida +3 · Moral +5', false, () => {
+      estado.torcida = limitar(estado.torcida + 3);
+      estado.moral += 5;
+      registrarERender('Você visitou o hospital e a notícia se espalhou bem.');
+    }),
+    cartaoOpcao('Evento pago com torcedores', 'Participe de um evento comercial com os fãs.', 'Dinheiro +R$ 4.000 · Físico -5', false, () => {
+      estado.dinheiro += 4000;
+      estado.fisico -= 5;
+      estado.torcida = limitar(estado.torcida + 2);
+      registrarERender('O evento com torcedores rendeu R$ 4.000.');
+    }),
+    cartaoOpcao('Provocar a torcida', 'Arrisque uma reação forte da torcida.', 'Pode subir ou cair muito', false, () => {
+      if (Math.random() < 0.5) {
+        estado.torcida = limitar(estado.torcida + 6);
+        registrarERender('A provocação animou a torcida e rendeu boas imagens.');
+      } else {
+        estado.torcida = limitar(estado.torcida - 10);
+        estado.tecnico -= 3;
+        registrarERender('A provocação virou polêmica e chegou à comissão técnica.');
+      }
+    })
+  );
+
+  painel.append(esquerda, acoes);
+  area.append(painel);
+}
+
+/* ===================================================
+   ABA TREINO (habilidades) E ABA ATIVIDADES
+   =================================================== */
+const HABILIDADES = [
+  { chave: 'chute', rotulo: 'Chute' },
+  { chave: 'passe', rotulo: 'Passe' },
+  { chave: 'drible', rotulo: 'Drible' },
+  { chave: 'tecnica', rotulo: 'Técnica' },
+  { chave: 'velocidade', rotulo: 'Velocidade' },
+  { chave: 'condicionamento', rotulo: 'Condicionamento' }
+];
+
+const ATIVIDADES = [
+  { id: 'sair', nome: 'Sair', descricao: 'Explore a cidade. Gasta até R$ 2.000 e melhora a moral.' },
+  { id: 'festa', nome: 'Dar uma festa', descricao: 'Chame os amigos. Gasta até R$ 3.000, melhora a moral e cansa.' },
+  { id: 'familia', nome: 'Fazer planos em família', descricao: 'Visite os pais e passe tempo com os irmãos.' },
+  { id: 'dia', nome: 'Dia só pra você', descricao: 'Deixe o futebol de lado e recupere o físico.' }
+];
+
+function renderAbaTreino(area) {
+  const bloco = criarElemento('section', 'painel');
+  bloco.append(
+    criarElemento('h2', null, 'Habilidades'),
+    criarElemento('p', null, 'Cada treino gasta físico e aumenta uma habilidade. Chute, passe e drible também influenciam as jogadas decisivas.')
+  );
+  const grade = criarElemento('div', 'grade-habilidades');
+  HABILIDADES.forEach(h => {
+    const valor = Math.round(estado.habilidades[h.chave]);
+    const card = criarElemento('div', 'habilidade');
+    const barra = criarElemento('div', 'barra');
+    const preenchimento = criarElemento('div', 'barra-preenchimento');
+    preenchimento.style.width = valor + '%';
+    barra.append(preenchimento);
+    card.append(criarElemento('span', 'habilidade-nome', h.rotulo), criarElemento('strong', 'habilidade-valor', String(valor)), barra);
+    grade.append(card);
+  });
+  bloco.append(grade);
+
+  const simulado = criarElemento('button', 'botao-modal', estado.treinoSemanalFeito
+    ? 'Treino semanal já feito (volte na próxima semana)'
+    : 'Simular treino da semana (gasta 50 de energia)');
+  simulado.type = 'button';
+  simulado.disabled = estado.treinoSemanalFeito;
+  simulado.onclick = simularTreinoSemanal;
+  bloco.append(simulado);
+
+  const treinar_ = criarElemento('button', 'botao-modal principal', 'Treinar esta semana');
+  treinar_.type = 'button';
+  treinar_.onclick = treinar;
+  bloco.append(treinar_);
+  area.append(bloco);
+}
+
+function renderAbaAtividades(area) {
+  ATIVIDADES.forEach(a => {
+    const botao = criarElemento('button', 'item-atividade');
+    botao.type = 'button';
+    botao.append(criarElemento('strong', null, a.nome), criarElemento('small', null, a.descricao));
+    botao.onclick = () => fazerAtividade(a.id);
+    area.append(botao);
+  });
+}
+
+// Atividade ocupa a semana, como um dia de descanso
+function fazerAtividade(id) {
+  if (bloqueado) return;
+  const e = estado;
+  let texto;
+  if (id === 'sair') {
+    const pago = Math.min(e.dinheiro, 2000);
+    e.dinheiro -= pago;
+    e.moral += 6;
+    texto = `Você saiu para a cidade e gastou ${formatarDinheiro(pago)}. Voltou com a cabeça mais leve.`;
+  } else if (id === 'festa') {
+    const pago = Math.min(e.dinheiro, 3000);
+    e.dinheiro -= pago;
+    e.moral += 8;
+    e.fisico -= 12;
+    e.energia = limitar(e.energia - 20);
+    texto = `A festa custou ${formatarDinheiro(pago)} e foi lembrada por todos. Você acordou cansado.`;
+  } else if (id === 'familia') {
+    e.familia.forEach(f => { f.relacionamento = limitar(f.relacionamento + 6); });
+    e.moral += 4;
+    texto = 'Você passou o dia com a família. Todos ficaram felizes com a visita.';
+  } else {
+    e.fisico += 20;
+    e.energia = limitar(e.energia + 30);
+    e.moral += 5;
+    texto = 'Dia de descanso total, longe do futebol.';
+  }
+  corrigirLimites();
+  registrarFeed(texto, 'vida');
+  simularRodadaSemJogador();
+  avancarSemana();
+  mostrarAba('inicio');
+}
+
+/* ===================================================
+   TRANSFERÊNCIAS: PROPOSTAS DE CLUBES
+   =================================================== */
+const MAX_PROPOSTAS = 3;      // quantas propostas podem estar abertas ao mesmo tempo
+const CHANCE_PROPOSTA = 0.15; // chance de chegar uma proposta nova a cada semana
+
+// Pode chegar uma proposta de um clube compatível com o overall atual
+function gerarPropostaSeNecessario() {
+  if (estado.propostas.length >= MAX_PROPOSTAS || Math.random() > CHANCE_PROPOSTA) return;
+  const candidatos = CLUBES
+    .map((clube, j) => j)
+    .filter(j => j !== estado.clube
+      && estado.overall >= CLUBES[j].overallMinimo - 8
+      && !estado.propostas.some(p => p.clube === j));
+  if (candidatos.length === 0) return;
+
+  const j = escolherAleatorio(candidatos);
+  const subiu = j > estado.clube;
+  estado.propostas.push({
+    id: Math.random().toString(36).slice(2, 8),
+    clube: j,
+    bonus: subiu ? 1.25 : 1.1,          // multiplicador do salário
+    anos: Math.floor(aleatorio(2, 4)),  // duração do contrato
+    semanas: 3                          // semanas até a proposta expirar
+  });
+  tocar('notificacao');
+  registrarFeed(`O ${CLUBES[j].nome} fez uma proposta para contratar você. Veja em Jogador.`, 'evento');
+}
+
+// Propostas perdem uma semana de validade a cada rodada
+function atualizarPropostas() {
+  estado.propostas.forEach(p => { p.semanas--; });
+  const expiradas = estado.propostas.filter(p => p.semanas <= 0);
+  estado.propostas = estado.propostas.filter(p => p.semanas > 0);
+  expiradas.forEach(p => registrarFeed(`A proposta do ${CLUBES[p.clube].nome} expirou.`, 'evento'));
+}
+
+function aceitarProposta(p) {
+  const e = estado;
+  const subiu = p.clube > e.clube;
+  e.clube = p.clube;
+  e.contratoAnos = p.anos;
+  e.multiplicadorSalario *= p.bonus;
+  e.moral += subiu ? 5 : -2;
+  e.tecnico -= subiu ? 3 : 0;
+  e.propostas = [];   // assinar com um clube encerra as outras propostas
+  registrarERender(`Você assinou com o ${CLUBES[p.clube].nome} por ${p.anos} ano(s). O salário subiu ${Math.round((p.bonus - 1) * 100)}%.`);
+}
+
+function recusarProposta(p) {
+  estado.propostas = estado.propostas.filter(x => x !== p);
+  estado.confiancaTreinador = limitar(estado.confiancaTreinador + 5);
+  registrarERender(`Você recusou a proposta do ${CLUBES[p.clube].nome}. O treinador gostou da lealdade.`);
+}
+
+// Seção de transferências dentro da aba Jogador
+function renderPropostas(area) {
+  const bloco = criarElemento('section', 'painel');
+  bloco.append(criarElemento('h2', null, 'Transferências'));
+  if (estado.propostas.length === 0) {
+    bloco.append(criarElemento('p', null, 'Nenhuma proposta de clube no momento.'));
+  }
+  estado.propostas.forEach(p => {
+    const clube = CLUBES[p.clube];
+    const card = criarElemento('div', 'item-bem');
+    const info = criarElemento('div', 'item-bem-info');
+    info.append(
+      criarElemento('strong', null, clube.nome),
+      criarElemento('small', null, `${clube.divisao} · ${p.anos} ano(s) · salário +${Math.round((p.bonus - 1) * 100)}% · expira em ${p.semanas} semana(s)`)
+    );
+    const acoes = criarElemento('div', 'acoes-item');
+    const aceitar = criarElemento('button', 'botao-opcao', 'Aceitar');
+    aceitar.type = 'button';
+    aceitar.onclick = () => aceitarProposta(p);
+    const recusar = criarElemento('button', 'botao-opcao', 'Recusar');
+    recusar.type = 'button';
+    recusar.onclick = () => recusarProposta(p);
+    acoes.append(aceitar, recusar);
+    card.append(info, acoes);
+    bloco.append(card);
+  });
+  area.append(bloco);
+}
+
+/* ===================================================
+   AJUDA: COMO JOGAR
+   =================================================== */
+function mostrarAjuda() {
+  mostrarModal({
+    titulo: 'Como jogar',
+    texto: 'Cada semana você escolhe uma ação. Treinar desenvolve uma habilidade e gasta físico. Jogar Partida escolhe entre jogar, simular ou ficar de fora. Vida Pessoal recupera o físico e pode gerar eventos. '
+      + 'As abas (Jogador, Treino, Vida, Relações e Atividades) mostram sua ficha, habilidades, mercado, relacionamentos e atividades. '
+      + 'Passe o mouse ou toque nos indicadores para ver o que cada um significa.',
+    botoes: [{ texto: 'Entendi', principal: true, acao: () => fecharModal() }]
+  });
+}
+
+/* ===================================================
+   JOGADOR: CONTRATO, ESTATÍSTICAS, PATROCÍNIOS E CELULAR
+   =================================================== */
+let subAbaJogador = 'ficha';   // ficha, contrato, estatisticas, patrocinios ou celular
+const CHANCE_PATROCINIO = 0.12;
+const CHANCE_MENSAGEM = 0.4;
+const MAX_PATROCINIOS = 2;
+
+const MODELOS_MENSAGEM = [
+  { de: 'Família', texto: 'Sua mãe precisa de ajuda com uma conta deste mês.', pedido: 2000 },
+  { de: 'Empresário', texto: 'Há interesse de marcas no seu nome para a próxima temporada.' },
+  { de: 'Torcida', texto: 'Um torcedor mandou uma carta de agradecimento pelos seus jogos.' },
+  { de: 'Imprensa', texto: 'Um jornalista pede uma entrevista exclusiva com você.' }
+];
+
+function mediaNotas(lista) {
+  return lista.length ? lista.reduce((soma, n) => soma + n, 0) / lista.length : 0;
+}
+
+function receitaPatrocinios() {
+  return estado.patrocinios.reduce((total, p) => total + p.valor, 0);
+}
+
+function mensagensNaoLidas() { return estado.mensagens.filter(m => !m.lida).length; }
+
+function renderAbaJogador(area) {
+  if (estado.papel !== 'jogador') {
+    renderFichaJogador(area);
+    return;
+  }
+  const naoLidas = mensagensNaoLidas();
+  const abas = [
+    ['ficha', 'Ficha'],
+    ['contrato', 'Contrato'],
+    ['estatisticas', 'Estatísticas'],
+    ['patrocinios', estado.ofertasPatrocinio.length ? `Patrocínios (${estado.ofertasPatrocinio.length})` : 'Patrocínios'],
+    ['selecao', 'Seleção'],
+    ['celular', naoLidas ? `Celular (${naoLidas})` : 'Celular']
+  ];
+  area.append(barraSubabas(abas, subAbaJogador, id => { subAbaJogador = id; renderAba(); }));
+
+  if (subAbaJogador === 'ficha') renderFichaJogador(area);
+  else if (subAbaJogador === 'contrato') renderSubContrato(area);
+  else if (subAbaJogador === 'estatisticas') renderSubEstatisticas(area);
+  else if (subAbaJogador === 'patrocinios') renderSubPatrocinios(area);
+  else if (subAbaJogador === 'selecao') renderSubSelecao(area);
+  else renderSubCelular(area);
+}
+
+/* Contrato */
+function renderSubContrato(area) {
+  const clausula = Math.max(50000, Math.round(estado.ultimoSalario * 40));
+  const bloco = criarElemento('section', 'painel');
+  bloco.append(
+    criarElemento('h2', null, 'Contrato'),
+    linhaDado('Clube', CLUBES[estado.clube].nome),
+    linhaDado('Anos restantes', String(estado.contratoAnos)),
+    linhaDado('Multiplicador do salário', `${Math.round(estado.multiplicadorSalario * 100)}%`),
+    linhaDado('Último salário por partida', formatarDinheiro(estado.ultimoSalario)),
+    linhaDado('Cláusula de rescisão', formatarDinheiro(clausula))
+  );
+  const aumento = criarElemento('button', 'botao-modal principal', 'Pedir aumento');
+  aumento.type = 'button';
+  aumento.onclick = pedirAumento;
+  bloco.append(
+    aumento,
+    criarElemento('p', null, estado.cooldownAumento > 0
+      ? `Você poderá pedir aumento de novo em ${estado.cooldownAumento} semana(s).`
+      : 'O aumento depende da confiança do treinador (60 ou mais).')
+  );
+  area.append(bloco);
+}
+
+function pedirAumento() {
+  if (estado.cooldownAumento > 0) {
+    registrarERender(`Você já pediu aumento recentemente. Tente de novo em ${estado.cooldownAumento} semana(s).`);
+    return;
+  }
+  if (estado.confiancaTreinador < 60) {
+    registrarERender('O clube não quer rever seu salário agora. Ganhe a confiança do treinador primeiro.');
+    return;
+  }
+  estado.multiplicadorSalario *= 1.1;
+  estado.cooldownAumento = 10;
+  estado.confiancaTreinador = limitar(estado.confiancaTreinador - 5);
+  registrarERender('O clube aceitou rever seu salário: +10% por partida.');
+}
+
+/* Estatísticas */
+function renderSubEstatisticas(area) {
+  const atual = criarElemento('section', 'painel');
+  atual.append(
+    criarElemento('h2', null, `Temporada ${estado.temporada}`),
+    linhaDado('Jogos', String(estado.jogos)),
+    linhaDado('Gols', String(estado.gols)),
+    linhaDado('Assistências', String(estado.assistencias)),
+    linhaDado('Nota média', mediaNotas(estado.notasTemporada).toFixed(1))
+  );
+  area.append(atual);
+
+  const historico = criarElemento('section', 'painel');
+  historico.append(criarElemento('h2', null, 'Temporadas anteriores'));
+  if (estado.historico.length === 0) {
+    historico.append(criarElemento('p', null, 'O resumo de cada temporada aparece aqui ao fim dela.'));
+  }
+  estado.historico.forEach(h => {
+    historico.append(linhaDado(`${h.temporada}ª · ${h.clube}`, `${h.jogos} jogos · ${h.gols} gols · ${h.assistencias} assist. · nota ${h.nota.toFixed(1)}`));
+  });
+  area.append(historico);
+
+  const carreira = criarElemento('section', 'painel');
+  carreira.append(
+    criarElemento('h2', null, 'Carreira'),
+    linhaDado('Jogos', String(estado.jogosCarreira)),
+    linhaDado('Gols', String(estado.golsCarreira)),
+    linhaDado('Convocações (sub-20)', String(estado.convocacoes))
+  );
+  area.append(carreira);
+}
+
+/* Patrocínios */
+function gerarOfertaPatrocinio() {
+  if (estado.overall < 50 || estado.ofertasPatrocinio.length >= 2
+      || estado.patrocinios.length >= MAX_PATROCINIOS || Math.random() > CHANCE_PATROCINIO) return;
+  const usadas = [...estado.ofertasPatrocinio, ...estado.patrocinios].map(o => o.marca);
+  const livres = MARCAS_PATROCINIO.filter(m => !usadas.includes(m.marca));
+  if (livres.length === 0) return;
+  const m = escolherAleatorio(livres);
+  estado.ofertasPatrocinio.push({ id: Math.random().toString(36).slice(2, 8), marca: m.marca, valor: m.valor, semanas: 3 });
+  registrarFeed(`A marca ${m.marca} quer patrocinar você. Veja em Jogador > Patrocínios.`, 'evento');
+}
+
+function atualizarPatrocinios() {
+  estado.ofertasPatrocinio.forEach(o => { o.semanas--; });
+  estado.ofertasPatrocinio = estado.ofertasPatrocinio.filter(o => o.semanas > 0);
+  estado.patrocinios.forEach(p => { p.semanas--; });
+  const terminados = estado.patrocinios.filter(p => p.semanas <= 0);
+  estado.patrocinios = estado.patrocinios.filter(p => p.semanas > 0);
+  terminados.forEach(p => registrarFeed(`O contrato com a ${p.marca} chegou ao fim.`, 'evento'));
+}
+
+function aceitarPatrocinio(o) {
+  if (estado.patrocinios.length >= MAX_PATROCINIOS) {
+    registrarERender('Você já tem o máximo de patrocinadores ao mesmo tempo.');
+    return;
+  }
+  estado.ofertasPatrocinio = estado.ofertasPatrocinio.filter(x => x !== o);
+  estado.patrocinios.push({ id: o.id, marca: o.marca, valor: o.valor, semanas: Math.floor(aleatorio(8, 12)) });
+  registrarERender(`Você fechou com a ${o.marca}: ${formatarDinheiro(o.valor)} por semana.`);
+}
+
+function recusarPatrocinio(o) {
+  estado.ofertasPatrocinio = estado.ofertasPatrocinio.filter(x => x !== o);
+  registrarERender(`Você recusou a oferta da ${o.marca}.`);
+}
+
+function renderSubPatrocinios(area) {
+  const ativos = criarElemento('section', 'painel');
+  ativos.append(criarElemento('h2', null, 'Patrocínios ativos'));
+  if (estado.patrocinios.length === 0) ativos.append(criarElemento('p', null, 'Nenhum patrocínio ativo no momento.'));
+  estado.patrocinios.forEach(p => {
+    ativos.append(linhaDado(p.marca, `${formatarDinheiro(p.valor)} por semana · ${p.semanas} semana(s)`));
+  });
+  ativos.append(linhaDado('Receita semanal', formatarDinheiro(receitaPatrocinios())));
+  area.append(ativos);
+
+  const ofertas = criarElemento('section', 'painel');
+  ofertas.append(criarElemento('h2', null, 'Ofertas'));
+  if (estado.ofertasPatrocinio.length === 0) ofertas.append(criarElemento('p', null, 'Nenhuma oferta de marca no momento.'));
+  estado.ofertasPatrocinio.forEach(o => {
+    const card = criarElemento('div', 'item-bem');
+    const info = criarElemento('div', 'item-bem-info');
+    info.append(
+      criarElemento('strong', null, o.marca),
+      criarElemento('small', null, `${formatarDinheiro(o.valor)} por semana · expira em ${o.semanas} semana(s)`)
+    );
+    const acoes = criarElemento('div', 'acoes-item');
+    const aceitar = criarElemento('button', 'botao-opcao', 'Aceitar');
+    aceitar.type = 'button';
+    aceitar.onclick = () => aceitarPatrocinio(o);
+    const recusar = criarElemento('button', 'botao-opcao', 'Recusar');
+    recusar.type = 'button';
+    recusar.onclick = () => recusarPatrocinio(o);
+    acoes.append(aceitar, recusar);
+    card.append(info, acoes);
+    ofertas.append(card);
+  });
+  area.append(ofertas);
+}
+
+/* Celular */
+function gerarMensagemSeNecessaria() {
+  if (Math.random() > CHANCE_MENSAGEM) return;
+  const modelo = escolherAleatorio(MODELOS_MENSAGEM);
+  tocar('notificacao');
+  estado.mensagens.unshift({
+    id: Math.random().toString(36).slice(2, 8),
+    de: modelo.de,
+    texto: modelo.texto,
+    tipo: modelo.pedido ? 'pedido' : 'info',
+    valor: modelo.pedido || 0,
+    familiar: 0,
+    lida: false
+  });
+  estado.mensagens = estado.mensagens.slice(0, 20);
+}
+
+function marcarLida(m) {
+  m.lida = true;
+  renderizarTudo();
+}
+
+/* ===================================================
+   ITEM 5: RELAÇÕES VIVAS (FAMÍLIA, VESTIÁRIO E ROLO)
+   =================================================== */
+const CHANCE_EVENTO_FAMILIA = 0.06;
+const CHANCE_TENSAO_VESTIARIO = 0.2;
+const CHANCE_MSG_ROLO = 0.1;
+
+function novoId() { return Math.random().toString(36).slice(2, 8); }
+
+// Toda semana: a família sente falta de contato, pode haver aniversário ou notícia,
+// companheiros podem entrar em conflito e o rolo pode querer se ver
+function atualizarRelacoesVivas() {
+  estado.familia.forEach((f, i) => {
+    f.relacionamento = limitar(f.relacionamento - 0.5);
+    if (Math.random() < CHANCE_EVENTO_FAMILIA) {
+      const aniversario = Math.random() < 0.5;
+      estado.mensagens.unshift({
+        id: novoId(),
+        de: f.papel,
+        texto: aniversario ? `Hoje é aniversário de ${f.nome}.` : `${f.nome} viu uma notícia sobre você e quer conversar.`,
+        tipo: aniversario ? 'aniversario' : 'info',
+        familiar: i,
+        lida: false
+      });
+    }
+  });
+
+  estado.companheiros.forEach(c => {
+    c.rivalidade = c.rivalidade || 0;
+    if (c.relacionamento < 35 && Math.random() < CHANCE_TENSAO_VESTIARIO) {
+      c.rivalidade = limitar(c.rivalidade + 15);
+    }
+    if (c.rivalidade >= 60 && !c.conflito) {
+      c.conflito = true;
+      registrarFeed(`Conflito de vestiário com ${c.nome}. Veja em Relações.`, 'evento');
+    }
+    if (c.conflito) estado.moral = limitar(estado.moral - 1);
+  });
+
+  if (estado.rolo && Math.random() < CHANCE_MSG_ROLO) {
+    estado.mensagens.unshift({
+      id: novoId(),
+      de: estado.rolo.nome,
+      texto: `${estado.rolo.nome} quer se ver neste fim de semana.`,
+      tipo: 'rolo',
+      lida: false
+    });
+  }
+  estado.mensagens = estado.mensagens.slice(0, 20);
+}
+
+// Opções de resposta de cada tipo de mensagem: [rótulo, escolha]
+function opcoesMensagem(m) {
+  if (m.tipo === 'pedido') return [[`Enviar ${formatarDinheiro(m.valor)}`, 'pagar'], ['Ignorar', 'ignorar']];
+  if (m.tipo === 'aniversario') return [['Mandar presente (R$ 1.500)', 'presente'], ['Ligar', 'ligar'], ['Esquecer', 'esquecer']];
+  if (m.tipo === 'rolo') return [['Encontrar', 'encontrar'], ['Recusar', 'recusar']];
+  return [['Marcar como lida', 'lida']];
+}
+
+function responderMensagem(m, escolha) {
+  m.lida = true;
+  const e = estado;
+  const f = e.familia[m.familiar];
+  let texto;
+
+  if (m.tipo === 'pedido') {
+    if (escolha === 'pagar') {
+      const pago = Math.min(e.dinheiro, m.valor);
+      e.dinheiro -= pago;
+      f.relacionamento = limitar(f.relacionamento + 8);
+      texto = `Você enviou ${formatarDinheiro(pago)} para ${f.nome}.`;
+    } else {
+      f.relacionamento = limitar(f.relacionamento - 5);
+      texto = `Você ignorou o pedido de ${f.nome}. A relação esfriou.`;
+    }
+  } else if (m.tipo === 'aniversario') {
+    if (escolha === 'presente') {
+      if (e.dinheiro < 1500) {
+        texto = 'Você não tem dinheiro para um presente agora.';
+        m.lida = false;
+      } else {
+        e.dinheiro -= 1500;
+        f.relacionamento = limitar(f.relacionamento + 6);
+        e.moral += 1;
+        texto = `Você mandou um presente para ${f.nome}.`;
+      }
+    } else if (escolha === 'ligar') {
+      f.relacionamento = limitar(f.relacionamento + 3);
+      texto = `Você ligou para parabenizar ${f.nome}.`;
+    } else {
+      f.relacionamento = limitar(f.relacionamento - 3);
+      texto = `Você esqueceu o aniversário de ${f.nome}.`;
+    }
+  } else if (m.tipo === 'rolo') {
+    if (!e.rolo) {
+      texto = 'Essa história já tinha acabado.';
+    } else if (escolha === 'encontrar') {
+      e.moral += 3;
+      e.fisico -= 3;
+      if (Math.random() < 0.15) {
+        e.tecnico -= 5;
+        e.torcida = limitar(e.torcida - 5);
+        texto = 'Alguém viu vocês juntos. A história chegou ao técnico e à torcida.';
+      } else {
+        texto = 'Vocês passaram a noite juntos, longe dos holofotes.';
+      }
+    } else {
+      e.rolo.recusas = (e.rolo.recusas || 0) + 1;
+      if (e.rolo.recusas >= 2) {
+        texto = `${e.rolo.nome} entendeu o recado, e a história acabou.`;
+        e.rolo = null;
+      } else {
+        texto = 'Você recusou o encontro. Essa pessoa não ficou nada feliz.';
+      }
+    }
+  } else {
+    texto = 'Mensagem lida.';
+  }
+  registrarERender(texto);
+}
+
+function renderSubCelular(area) {
+  const bloco = criarElemento('section', 'painel');
+  bloco.append(criarElemento('h2', null, 'Mensagens'));
+  if (estado.mensagens.length === 0) bloco.append(criarElemento('p', null, 'Nenhuma mensagem ainda.'));
+  estado.mensagens.forEach(m => {
+    const card = criarElemento('div', 'item-bem');
+    const info = criarElemento('div', 'item-bem-info');
+    info.append(
+      criarElemento('strong', null, m.lida ? m.de : `${m.de} · nova`),
+      criarElemento('small', null, m.texto)
+    );
+    const acoes = criarElemento('div', 'acoes-item');
+    if (m.lida) {
+      acoes.append(criarElemento('small', null, 'Lida'));
+    } else {
+      opcoesMensagem(m).forEach(([rotulo, escolha]) => {
+        const botao = criarElemento('button', 'botao-opcao', rotulo);
+        botao.type = 'button';
+        botao.onclick = () => (escolha === 'lida' ? marcarLida(m) : responderMensagem(m, escolha));
+        acoes.append(botao);
+      });
+    }
+    card.append(info, acoes);
+    bloco.append(card);
+  });
+  area.append(bloco);
+}
+
+/* ===================================================
+   ITEM 3: SELEÇÃO NACIONAL (SUB-20)
+   =================================================== */
+// Jogo de janela internacional: resultado automático, com chance de gol
+function jogoSelecao() {
+  const s = estado.selecao;
+  const forca = estado.overall / 100;
+  const golsNos = Math.floor(aleatorio(0, 2 + forca * 2));
+  const golsEles = Math.floor(aleatorio(0, 3));
+  const gol = golsNos > 0 && Math.random() < 0.3 + forca * 0.2 ? 1 : 0;
+  s.jogos++;
+  s.gols += gol;
+  let resultado = 'empatou';
+  if (golsNos > golsEles) {
+    resultado = 'venceu';
+    estado.moral = limitar(estado.moral + 2);
+  } else if (golsNos < golsEles) {
+    resultado = 'perdeu';
+    estado.moral = limitar(estado.moral - 1);
+  }
+  registrarFeed(`Seleção sub-20: a equipe ${resultado} por ${golsNos} x ${golsEles}.${gol ? ' Você marcou.' : ''}`, 'partida');
+}
+
+function renderSubSelecao(area) {
+  const s = estado.selecao;
+  const status = criarElemento('section', 'painel');
+  status.append(
+    criarElemento('h2', null, 'Seleção sub-20'),
+    criarElemento('p', null, s.convocado
+      ? 'Você está na convocação desta temporada. A seleção joga janelas a cada 10 semanas.'
+      : 'Você não está na convocação desta temporada. Overall 68 ou mais e 3 gols no clube ajudam.'),
+    linhaDado('Situação', s.convocado ? 'Convocado' : 'Fora da convocação'),
+    linhaDado('Convocações na carreira', String(estado.convocacoes))
+  );
+  area.append(status);
+
+  const campanha = criarElemento('section', 'painel');
+  campanha.append(
+    criarElemento('h2', null, 'Campanha'),
+    linhaDado('Jogos pela seleção', String(s.jogos)),
+    linhaDado('Gols pela seleção', String(s.gols)),
+    linhaDado('Títulos', String(s.titulos))
+  );
+  area.append(campanha);
+}
+
+/* ===================================================
+   CONFIGURAÇÕES, DIFICULDADE, SOM, TUTORIAL E LEGADO
+   =================================================== */
+const CHAVE_CONFIG = 'caminho-da-bola-config';
+const DIFICULDADES = {
+  facil:   { nome: 'Fácil',   lesao: 0.5, custo: 0.8 },
+  normal:  { nome: 'Normal',  lesao: 1,   custo: 1 },
+  dificil: { nome: 'Difícil', lesao: 1.5, custo: 1.2 }
+};
+let config = { som: true, dificuldade: 'normal', tutorialVisto: false };
+
+function carregarConfig() {
+  try {
+    const dados = localStorage.getItem(CHAVE_CONFIG);
+    if (dados) config = { ...config, ...JSON.parse(dados) };
+  } catch (e) { /* sem armazenamento */ }
+}
+
+function salvarConfig() {
+  try { localStorage.setItem(CHAVE_CONFIG, JSON.stringify(config)); } catch (e) { /* sem armazenamento */ }
+}
+
+function multDificuldade() {
+  return DIFICULDADES[config.dificuldade] || DIFICULDADES.normal;
+}
+
+// Sons curtos gerados pelo próprio navegador, sem arquivos de áudio
+let contextoAudio = null;
+function tocar(tipo) {
+  if (!config.som) return;
+  try {
+    contextoAudio = contextoAudio || new (window.AudioContext || window.webkitAudioContext)();
+    const notas = { gol: [660, 880, 1100], apito: [1200], notificacao: [740] }[tipo] || [600];
+    notas.forEach((freq, i) => {
+      const osc = contextoAudio.createOscillator();
+      const ganho = contextoAudio.createGain();
+      osc.frequency.value = freq;
+      ganho.gain.value = 0.08;
+      osc.connect(ganho);
+      ganho.connect(contextoAudio.destination);
+      const inicio = contextoAudio.currentTime + i * 0.12;
+      osc.start(inicio);
+      osc.stop(inicio + 0.1);
+    });
+  } catch (e) { /* navegador sem áudio */ }
+}
+
+function mostrarConfiguracoes() {
+  mostrarModal({
+    titulo: 'Configurações',
+    texto: 'Ajuste o jogo do seu jeito. As mudanças valem na hora.',
+    botoes: [
+      { texto: `Som: ${config.som ? 'ligado' : 'desligado'}`, acao: () => {
+          config.som = !config.som; salvarConfig(); fecharModal(); mostrarConfiguracoes();
+        } },
+      { texto: `Dificuldade: ${multDificuldade().nome}`, acao: () => {
+          const ordem = Object.keys(DIFICULDADES);
+          config.dificuldade = ordem[(ordem.indexOf(config.dificuldade) + 1) % ordem.length];
+          salvarConfig(); fecharModal(); mostrarConfiguracoes();
+        } },
+      { texto: 'Ver o tutorial de novo', acao: () => { fecharModal(); mostrarTutorial(); } },
+      { texto: 'Fechar', principal: true, acao: () => fecharModal() }
+    ]
+  });
+}
+
+// Tutorial: três passos curtos, na primeira semana de cada nova carreira
+const PASSOS_TUTORIAL = [
+  { titulo: 'Passo 1 de 3: sua semana', texto: 'Cada semana você escolhe uma ação: Treinar, Descansar ou Jogar. Treinar gasta físico e desenvolve uma habilidade.' },
+  { titulo: 'Passo 2 de 3: a partida', texto: 'Em Jogar Partida você escolhe entre jogar as jogadas decisivas, simular o resultado ou ficar no banco. Depois do apito vem a entrevista.' },
+  { titulo: 'Passo 3 de 3: sua vida', texto: 'As abas trazem o resto da carreira: ficha, contrato, patrocínios, celular, relações, vida e atividades. Cuide do físico e da moral para render bem.' }
+];
+
+function mostrarTutorial() {
+  PASSOS_TUTORIAL.forEach(passo => mostrarModal({
+    titulo: passo.titulo,
+    texto: passo.texto,
+    botoes: [{ texto: 'Próximo', principal: true, acao: () => fecharModal() }]
+  }));
+}
+
+function mostrarTutorialSeNecessario() {
+  if (config.tutorialVisto || estado.semana !== 1 || estado.jogos > 0) return;
+  config.tutorialVisto = true;
+  salvarConfig();
+  mostrarTutorial();
+}
+
+// Recomeço: um herdeiro assume a carreira com parte do patrimônio e dos bens
+function iniciarNovaComLegado() {
+  const anterior = estado;
+  estado = criarEstadoInicial(escolherAleatorio(NOMES_FILHO));
+  estado.bens = anterior.bens;
+  estado.dinheiro = Math.round(anterior.dinheiro * 0.3);
+  estado.overall = limitar(Math.round(anterior.overall * 0.5 + 20), 30, 70);
+  estado.geracao = anterior.geracao + 1;
+  estado.pai = anterior.nome;
+  bloqueado = false;
+  partida = null;
+  registrarFeed(`Uma nova história começa com ${estado.nome}, herdeiro de ${anterior.nome}.`, 'evento');
+  renderizarTudo();
+}
+
+// Treino simulado: cinco sessões de uma vez, uma vez por semana
+function simularTreinoSemanal() {
+  if (bloqueado) return;
+  if (estado.treinoSemanalFeito) {
+    registrarERender('Você já simulou o treino desta semana. Volte na próxima.');
+    return;
+  }
+  if (estado.energia < 50) {
+    registrarERender('Energia insuficiente para o treino semanal. Descanse antes.');
+    return;
+  }
+  estado.energia = limitar(estado.energia - 50);
+  estado.fisico = limitar(estado.fisico - 20);
+  const chaves = HABILIDADES.map(h => h.chave);
+  for (let i = 0; i < 5; i++) {
+    const chave = escolherAleatorio(chaves);
+    estado.habilidades[chave] = Math.min(100, estado.habilidades[chave] + aleatorio(0.5, 1.2));
+  }
+  const ganho = aleatorio(1, 2) * (1 + ALIMENTACAO[estado.alimentacao].treino / 100);
+  estado.overall += ganho;
+  estado.treinoSemanalFeito = true;
+  corrigirLimites();
+  registrarFeed(`Treino semanal simulado: cinco sessões renderam overall +${ganho.toFixed(1)}.`, 'treino');
+  avancarSemana();
+}
+
+// Atualiza a barra de energia e o dia no cabeçalho
+function atualizarEnergia() {
+  const valor = Math.round(estado.energia);
+  document.getElementById('valor-energia').textContent = valor;
+  document.getElementById('barra-energia').style.width = valor + '%';
+  const semana = document.getElementById('semana');
+  semana.textContent = semana.textContent.split(' · ')[0] + ` · Dia ${estado.dia} de 7`;
+}
+
+// Pede confirmação e depois apaga a carreira atual para começar outra
+function confirmarNovaCarreira() {
+  if (partida) return; // não troca de carreira no meio de uma partida
+  mostrarModal({
+    titulo: 'Começar uma nova carreira?',
+    texto: 'A carreira atual será apagada e não poderá ser recuperada.',
+    botoes: [
+      { texto: 'Apagar e começar nova carreira', principal: true, acao: () => {
+          fecharModal();
+          apagarJogo();
+          bloqueado = true;
+          iniciarNovoJogo();
+        } },
+      { texto: 'Cancelar', acao: () => fecharModal() }
+    ]
+  });
+}
+
+function iniciarNovoJogo() {
+  mostrarModal({
+    titulo: 'Nova carreira',
+    texto: 'Você tem 17 anos e acabou de ser chamado para o time principal da categoria de base. Como quer ser chamado?',
+    campoNome: true,
+    botoes: [{
+      texto: 'Começar carreira',
+      principal: true,
+      acao: nome => {
+        estado = criarEstadoInicial(nome);
+        bloqueado = false;
+        fecharModal();
+        registrarFeed(`Bem-vindo à Academia Esperança, ${nome}. Seu sonho começa agora: chegar ao profissional.`, 'evento');
+        renderizarTudo();
+      }
+    }]
+  });
+}
+
+/* ===================================================
+   AÇÕES DA TELA DE CARREIRA
+   =================================================== */
+// Abre a escolha do foco de treino da semana
+function treinar() {
+  if (bloqueado) return;
+  if (estado.papel === 'treinador') return trabalharElenco();
+  if (estado.papel === 'presidente') return gerirClube();
+  if (estado.lesao > 0) {
+    registrarFeed('Você está lesionado e não pode treinar. Siga as orientações do departamento médico.', 'treino');
+    renderizarTudo();
+    return;
+  }
+  mostrarModal({
+    titulo: 'Treino da semana',
+    texto: 'Escolha o foco. Cada sessão gasta ou recupera físico de um jeito diferente.',
+    botoes: [
+      ...TREINOS.map(t => ({ texto: `${t.nome}: ${t.descricao}`, acao: () => executarTreino(t) })),
+      { texto: 'Voltar', acao: () => fecharModal() }
+    ]
+  });
+}
+
+function executarTreino(t) {
+  fecharModal();
+  if (estado.energia < 15) {
+    registrarFeed('Você está sem energia para treinar. Descanse ou passe o dia.', 'treino');
+    renderizarTudo();
+    return;
+  }
+  estado.energia = limitar(estado.energia - 15);
+  if (estado.fisico + t.fisicoDelta < 0) {
+    registrarFeed(`Físico insuficiente para o treino de ${t.nome.toLowerCase()}. Escolha outro foco ou descanse.`, 'treino');
+    renderizarTudo();
+    return;
+  }
+  estado.fisico += t.fisicoDelta;
+  const ganhoHabilidade = aleatorio(0.8, 1.6);
+  estado.habilidades[t.habilidade] = Math.min(100, estado.habilidades[t.habilidade] + ganhoHabilidade);
+  // O ganho depende do contato com a comissão técnica
+  const bonusDieta = 1 + ALIMENTACAO[estado.alimentacao].treino / 100;
+  const ganho = aleatorio(0.8, 1.8) * (1 + (estado.tecnico - 50) / 200) * t.overallFator * bonusDieta;
+  estado.overall += ganho;
+  estado.tecnico += t.tecnicoDelta;
+  let texto = `${t.frase} ${t.nome} +${ganhoHabilidade.toFixed(1)}. Overall +${ganho.toFixed(1)}.`;
+
+  // Treinar cansado aumenta o risco de lesão
+  if (estado.fisico < 30 && Math.random() < 0.06 * multDificuldade().lesao) {
+    estado.lesao = Math.floor(aleatorio(1, 3)) + 1;
+    texto += ' Você sentiu a coxa no meio da sessão e vai ficar afastado por algumas semanas.';
+  }
+  corrigirLimites();
+  registrarFeed(texto, 'treino');
+  simularRodadaSemJogador();
+  avancarSemana();
+}
+
+function descansar() {
+  if (bloqueado) return;
+  estado.fisico += 25;
+  estado.energia = limitar(estado.energia + 25);
+  estado.moral += 4;
+  corrigirLimites();
+  registrarFeed('Você passou o dia em casa, dormiu bem e recuperou o corpo.', 'vida');
+
+  // 60% de chance de um evento de vida pessoal
+  const continuar = () => { simularRodadaSemJogador(); avancarSemana(); };
+  if (Math.random() < 0.6) {
+    mostrarEventoVida(continuar);
+  } else {
+    continuar();
+  }
+}
+
+// Mostra um evento aleatório com três escolhas
+function mostrarEventoVida(aoConcluir) {
+  const disponiveis = [...EVENTOS_VIDA, ...EVENTOS_RELACIONAMENTO, ...EVENTOS_NOVOS]
+    .filter(ev => !ev.condicao || ev.condicao(estado));
+  const evento = escolherAleatorio(disponiveis);
+  mostrarModal({
+    titulo: evento.titulo,
+    texto: evento.texto,
+    botoes: evento.opcoes.map(op => ({
+      texto: op.texto,
+      acao: () => {
+        const mensagem = op.efeito(estado);
+        corrigirLimites();
+        fecharModal();
+        registrarFeed(mensagem, 'vida');
+        aoConcluir();
+      }
+    }))
+  });
+}
+
+// Rodadas em que o jogador não entra em campo: o time joga sem ele
+function simularRodadaSemJogador() {
+  const golsNos = Math.floor(aleatorio(0, 4));
+  const golsEles = Math.floor(aleatorio(0, 4));
+  let resultado;
+  if (golsNos > golsEles) { resultado = 'venceu'; estado.moral += 1.5; }
+  else if (golsNos < golsEles) { resultado = 'perdeu'; estado.moral -= 1.5; }
+  else { resultado = 'empatou'; }
+  corrigirLimites();
+  registrarFeed(`Rodada ${estado.semana}: seu time ${resultado} ${golsNos} x ${golsEles}. ${estado.papel === 'jogador' ? ' Você não entrou em campo.' : ''}`, 'partida');
+}
+
+// Avança uma semana e trata o fim da temporada, se for o caso
+// Cada ação ocupa um dia. A semana fecha depois do dia 7.
+function avancarSemana() {
+  passarDia();
+}
+
+function passarDia() {
+  estado.energia = limitar(estado.energia + 10);
+  estado.dia++;
+  if (estado.dia > 7) {
+    estado.dia = 1;
+    fecharSemana();
+  }
+  corrigirLimites();
+  renderizarTudo();
+}
+
+function fecharSemana() {
+  estado.treinoSemanalFeito = false;
+  aplicarEfeitosSemanais();
+  if (estado.papel === 'jogador') {
+    atualizarPropostas();
+    gerarPropostaSeNecessario();
+    atualizarPatrocinios();
+    gerarOfertaPatrocinio();
+    gerarMensagemSeNecessaria();
+    if (estado.cooldownAumento > 0) estado.cooldownAumento--;
+    atualizarRelacoesVivas();
+    if (estado.selecao.convocado && estado.semana % 10 === 0) jogoSelecao();
+  }
+  if (estado.lesao > 0) {
+    estado.lesao--;
+    if (estado.lesao === 0) registrarFeed('Você voltou aos treinos, liberado pelo departamento médico.', 'treino');
+  }
+  estado.semana++;
+  if (estado.semana > SEMANAS_TEMPORADA) {
+    fimDaTemporada();
+  } else {
+    renderizarTudo();
+  }
+}
+
+function fimDaTemporada() {
+  const resumo = `Você fez ${estado.jogos} jogos e ${estado.gols} gols nesta temporada.`;
+  estado.idade++;
+  estado.filhos.forEach(f => { f.idade++; f.overall = limitar(f.overall + aleatorio(1, 3)); });
+  const manutencao = Math.round(valorDosBens() * 0.03);
+  if (manutencao > 0) {
+    estado.dinheiro -= manutencao;
+    registrarFeed(`Manutenção dos bens da temporada: ${formatarDinheiro(manutencao)}.`, 'vida');
+  }
+  // Jogadores acima de 31 anos perdem um pouco de overall a cada temporada
+  if (estado.papel === 'jogador' && estado.idade >= 31) estado.overall -= 0.5;
+  corrigirLimites();
+
+  // Sobe para o clube mais alto cujo overall mínimo foi atingido
+  let proximo = estado.clube;
+  for (let i = estado.clube + 1; i < CLUBES.length; i++) {
+    if (estado.overall >= CLUBES[i].overallMinimo) proximo = i;
+  }
+  let texto = resumo;
+  if (proximo !== estado.clube) {
+    estado.clube = proximo;
+    texto += ` O ${CLUBES[proximo].nome} fechou a contratação para a próxima temporada.`;
+  }
+
+  // Boa temporada pode gerar convocação para a seleção sub-20 (sem convocação, o status volta a falso)
+  estado.selecao.convocado = false;
+  if (estado.papel === 'jogador' && estado.overall >= 68 && estado.gols >= 3 && Math.random() < 0.5) {
+    estado.convocacoes++;
+    estado.selecao.convocado = true;
+    estado.moral += 8;
+    texto += ' Você foi convocado para a seleção sub-20!';
+  }
+
+  // Prêmio de classificação: clubes de divisões mais altas pagam mais
+  const premio = (estado.clube + 1) * 5000;
+  estado.dinheiro += premio;
+  texto += ` Prêmio de classificação: ${formatarDinheiro(premio)}.`;
+
+  if (estado.selecao.convocado && Math.random() < 0.25) {
+    estado.selecao.titulos++;
+    estado.moral += 10;
+    texto += ' A seleção sub-20 conquistou o torneio!';
+  }
+
+  registrarFeed(`Fim da temporada ${estado.temporada}. ${texto}`, 'evento');
+
+  estado.temporada++;
+  estado.contratoAnos--;
+  estado.semana = 1;
+  estado.historico.push({
+    temporada: estado.temporada - 1,
+    clube: CLUBES[estado.clube].nome,
+    jogos: estado.jogos,
+    gols: estado.gols,
+    assistencias: estado.assistencias,
+    nota: mediaNotas(estado.notasTemporada)
+  });
+  estado.assistencias = 0;
+  estado.notasTemporada = [];
+  estado.jogos = 0;
+  estado.gols = 0;
+
+  if (estado.papel === 'jogador' && estado.idade >= IDADE_APOSENTADORIA) {
+    aposentadoriaEscolha();
+    return;
+  }
+  if (estado.papel !== 'jogador' && estado.idade >= IDADE_FIM_DIRIGENTE) {
+    fimDaCarreira();
+    return;
+  }
+
+  mostrarModal({
+    titulo: `Fim da temporada ${estado.temporada - 1}`,
+    texto,
+    botoes: [{
+      texto: 'Começar nova temporada',
+      principal: true,
+      acao: () => { fecharModal(); renderizarTudo(); verificarPendencias(); }
+    }]
+  });
+  renderizarTudo();
+}
+
+/* ===================================================
+   APOSENTADORIA, TREINADOR, PRESIDENTE E FILHOS
+   =================================================== */
+
+// Ao se aposentar, o jogador escolhe o próximo passo na carreira
+function aposentadoriaEscolha() {
+  renderizarTudo();
+  mostrarModal({
+    titulo: 'Aposentadoria',
+    texto: `Você pendurou as chuteiras aos ${estado.idade} anos, com ${estado.jogosCarreira} jogos e ${estado.golsCarreira} gols na carreira. O que vem agora?`,
+    botoes: [
+      { texto: 'Ser treinador do clube', principal: true, acao: () => iniciarPapel('treinador', 'Você assumiu o comando técnico do clube.') },
+      { texto: 'Ser presidente do clube', acao: () => iniciarPapel('presidente', 'Você foi eleito presidente do clube.') },
+      { texto: 'Encerrar a carreira de vez', acao: () => { fecharModal(); fimDaCarreira(); } }
+    ]
+  });
+}
+
+function iniciarPapel(papel, texto) {
+  fecharModal();
+  estado.papel = papel;
+  estado.contratoAnos = 0;
+  estado.lesao = 0;
+  registrarFeed(texto, 'evento');
+  renderizarTudo();
+  verificarPendencias();
+}
+
+// Treinador: trabalha o elenco na semana (reputação e moral sobem)
+function trabalharElenco() {
+  if (estado.fisico < 10) {
+    registrarFeed('Você está exausto e precisa descansar antes de trabalhar o elenco.', 'treino');
+    renderizarTudo();
+    return;
+  }
+  estado.fisico -= 10;
+  const ganho = aleatorio(0.5, 1.2);
+  estado.overall += ganho;
+  estado.moral += 2;
+  estado.tecnico += 1;
+  corrigirLimites();
+  registrarFeed(`Você passou a semana com o elenco em treinos táticos. Reputação +${ganho.toFixed(1)}.`, 'treino');
+  simularRodadaSemJogador();
+  avancarSemana();
+}
+
+// Presidente: decisões de gestão do clube na semana
+function gerirClube() {
+  mostrarModal({
+    titulo: 'Gestão do clube',
+    texto: 'Escolha a decisão desta semana.',
+    botoes: [
+      { texto: 'Contratar um reforço (R$ 15.000)', acao: () => decidirClube('reforco') },
+      { texto: 'Investir na base (R$ 5.000)', acao: () => decidirClube('base') },
+      { texto: 'Buscar um patrocinador', acao: () => decidirClube('patrocinio') },
+      { texto: 'Voltar', acao: () => fecharModal() }
+    ]
+  });
+}
+
+function decidirClube(opcao) {
+  fecharModal();
+  let texto;
+  if (opcao === 'reforco') {
+    if (estado.dinheiro < 15000) texto = 'Caixa insuficiente para o reforço. A negociação foi adiada.';
+    else { estado.dinheiro -= 15000; estado.overall += 2.5; texto = 'Reforço contratado. O elenco ficou mais forte.'; }
+  } else if (opcao === 'base') {
+    if (estado.dinheiro < 5000) texto = 'Caixa insuficiente para investir na base.';
+    else { estado.dinheiro -= 5000; estado.overall += 0.8; estado.moral += 2; texto = 'A base recebeu estrutura nova. Os jovens agradeceram.'; }
+  } else {
+    if (Math.random() < 0.6) { estado.dinheiro += 12000; estado.moral += 2; texto = 'Um patrocinador fechou contrato de R$ 12.000.'; }
+    else { estado.tecnico -= 2; texto = 'As negociações com patrocinadores não avançaram, e a diretoria cobrou resultados.'; }
+  }
+  corrigirLimites();
+  registrarFeed(texto, 'evento');
+  simularRodadaSemJogador();
+  avancarSemana();
+}
+
+// Treinador e presidente acompanham a partida sem entrar em campo
+function simularJogoDirigente() {
+  const forca = estado.overall / 100;
+  const golsNos = Math.floor(aleatorio(0, 2 + forca * 3));
+  const golsEles = Math.floor(aleatorio(0, 3));
+  let resultado;
+  if (golsNos > golsEles) {
+    resultado = 'venceu';
+    estado.moral += 2;
+    if (estado.papel === 'presidente') estado.dinheiro += 6000;
+  } else if (golsNos < golsEles) {
+    resultado = 'perdeu';
+    estado.moral -= 2;
+  } else {
+    resultado = 'empatou';
+  }
+  corrigirLimites();
+  const bilheteria = estado.papel === 'presidente' && resultado === 'venceu' ? ' A bilheteria rendeu R$ 6.000.' : '';
+  registrarFeed(`Rodada ${estado.semana}: seu time ${resultado} ${golsNos} x ${golsEles}.${bilheteria}`, 'partida');
+}
+
+// Ao virar a temporada, cuida das pendências: contrato, filho que completou 17 anos
+function verificarPendencias() {
+  if (estado.papel === 'jogador') {
+    if (estado.contratoAnos <= 0) verificarContrato();
+    return;
+  }
+  const filho = estado.filhos.find(f => f.idade >= 17 && !f.oferecido);
+  if (filho) oferecerFilho(filho);
+}
+
+// Quando um filho chega aos 17 anos, o ex-jogador pode seguir a carreira com ele
+function oferecerFilho(filho) {
+  filho.oferecido = true;
+  mostrarModal({
+    titulo: `${filho.nome} chegou aos 17 anos`,
+    texto: `Seu filho quer seguir o caminho do futebol e tem overall ${Math.round(filho.overall)}. Você pode jogar a carreira dele ou deixá-lo seguir sozinho.`,
+    botoes: [
+      { texto: `Jogar a carreira com ${filho.nome}`, principal: true, acao: () => transferirParaFilho(filho) },
+      { texto: 'Deixar que siga sozinho', acao: () => {
+          estado.filhos = estado.filhos.filter(f => f !== filho);
+          fecharModal();
+          registrarFeed(`${filho.nome} decidiu seguir o próprio caminho, longe dos gramados.`, 'vida');
+          renderizarTudo();
+          verificarPendencias();
+        } }
+    ]
+  });
+}
+
+// A carreira passa a ser do filho: nova carreira na base, com o overall herdado
+function transferirParaFilho(filho) {
+  const anterior = estado;
+  const historico = anterior.feed.slice(0, 40);
+  estado = criarEstadoInicial(filho.nome);
+  estado.overall = limitar(filho.overall);
+  estado.dinheiro = anterior.dinheiro;
+  estado.geracao = anterior.geracao + 1;
+  estado.pai = anterior.nome;
+  estado.bens = anterior.bens;
+  estado.feed = historico;
+  bloqueado = false;
+  partida = null;
+  fecharModal();
+  registrarFeed(`A carreira passou para ${filho.nome}, filho de ${anterior.nome}. Ele começa na Academia Esperança.`, 'evento');
+  renderizarTudo();
+  verificarPendencias();
+}
+
+// Tentativa de ter um filho: nasce com overall inicial sorteado
+function criarFilho(e) {
+  const nome = escolherAleatorio(NOMES_FILHO);
+  e.filhos.push({ nome, idade: 0, overall: aleatorio(20, 35), oferecido: false });
+  e.moral += 10;
+  return `Nasceu ${nome}, seu filho. A família ficou muito feliz.`;
+}
+
+// Quando o contrato acaba, o jogador decide a renovação
+function verificarContrato() {
+  if (estado.contratoAnos > 0) return;
+  mostrarModal({
+    titulo: 'Fim de contrato',
+    texto: 'Seu contrato chegou ao fim. O clube quer renovar, e o empresário já recebeu outras sondagens.',
+    botoes: [
+      { texto: 'Renovar por 2 anos (salário +20%)', principal: true, acao: () => {
+          estado.contratoAnos = 2;
+          estado.multiplicadorSalario *= 1.2;
+          estado.moral += 5;
+          concluirContrato('Renovação assinada por 2 anos. O salário subiu 20%.');
+        } },
+      { texto: 'Negociar com o empresário', acao: () => {
+          if (Math.random() < 0.6) {
+            estado.contratoAnos = 2;
+            estado.multiplicadorSalario *= 1.35;
+            estado.moral += 3;
+            concluirContrato('A negociação deu certo: contrato de 2 anos com salário 35% maior.');
+          } else {
+            estado.contratoAnos = 1;
+            estado.multiplicadorSalario *= 1.1;
+            estado.moral -= 2;
+            concluirContrato('As propostas vieram abaixo do esperado. Contrato de 1 ano com aumento de 10%.');
+          }
+        } },
+      { texto: 'Aceitar a oferta do clube por 1 ano', acao: () => {
+          estado.contratoAnos = 1;
+          concluirContrato('Você aceitou a oferta do clube e assinou por mais 1 ano.');
+        } }
+    ]
+  });
+}
+
+function concluirContrato(texto) {
+  corrigirLimites();
+  fecharModal();
+  registrarFeed(texto, 'evento');
+  renderizarTudo();
+  verificarPendencias();
+}
+
+function fimDaCarreira() {
+  bloqueado = true;
+  apagarJogo();
+  renderizarTudo();
+  const clubes = [CLUBES[estado.clube].nome, ...estado.historico.map(h => h.clube)]
+    .filter((c, i, lista) => lista.indexOf(c) === i);
+  mostrarModal({
+    titulo: 'Fim da carreira',
+    texto: `${estado.nome} encerrou a carreira aos ${estado.idade} anos. `
+      + `Jogos: ${estado.jogosCarreira}. Gols: ${estado.golsCarreira}. `
+      + `Clubes: ${clubes.join(', ')}. Convocações: ${estado.convocacoes}. `
+      + `Títulos pela seleção: ${estado.selecao.titulos}. Overall final: ${Math.round(estado.overall)}.`,
+    botoes: [
+      { texto: 'Começar nova carreira com legado', principal: true, acao: () => { fecharModal(); iniciarNovaComLegado(); } },
+      { texto: 'Começar uma nova carreira do zero', acao: () => { fecharModal(); iniciarNovoJogo(); } }
+    ]
+  });
+}
+
+/* ===================================================
+   PARTIDA: CRIAÇÃO E CRONÔMETRO
+   =================================================== */
+const canvas = document.getElementById('campo');
+const ctx = canvas.getContext('2d');
+// Dimensões do campo, desenhado na horizontal como um campo de futebol
+const LARGURA = 760;
+const ALTURA = 440;
+const px = x => x * LARGURA;
+const py = y => y * ALTURA;
+
+// Posições fixas dos jogadores em cada momento (coordenadas 0 a 1)
+const POSICOES = {
+  voce:        { x: 0.66, y: 0.5 },
+  companheiro: { x: 0.86, y: 0.25 },
+  companheiros: [{ x: 0.55, y: 0.22 }, { x: 0.55, y: 0.78 }],
+  defensores:  [{ x: 0.78, y: 0.36 }, { x: 0.80, y: 0.62 }, { x: 0.74, y: 0.5 }],
+  goleiro:     { x: 0.94, y: 0.5 },
+  gol:         { x: 0.99, y: 0.5 }
+};
+
+// Sorteia dois ou três momentos decisivos, sempre separados por pelo menos 14 minutos
+function sortearMomentos() {
+  const quantidade = Math.random() < 0.5 ? 2 : 3;
+  const minutos = [];
+  let tentativas = 0;
+  while (minutos.length < quantidade && tentativas < 200) {
+    tentativas++;
+    const m = Math.floor(aleatorio(6, 84));
+    if (minutos.every(x => Math.abs(x - m) >= 14)) minutos.push(m);
+  }
+  minutos.sort((a, b) => a - b);
+  return minutos.map(minuto => ({ minuto, tipo: escolherAleatorio(TIPOS_MOMENTO), resolvido: false }));
+}
+
+function criarPartida() {
+  return {
+    minuto: 0,
+    golsNos: 0,
+    golsEles: 0,
+    golsJogador: 0,
+    assistencias: 0,
+    acertos: 0,
+    erros: 0,
+    momentos: sortearMomentos(),
+    timerId: null,
+    pausado: false,
+    cena: { bola: null, mensagem: null }   // o que o canvas desenha agora
+  };
+}
+
+/* ===================================================
+   MODO DA RODADA: JOGAR, SIMULAR OU FICAR DE FORA
+   =================================================== */
+function escolherModoPartida() {
+  if (bloqueado) return;
+  if (estado.papel !== 'jogador') return abrirPartida();
+  mostrarModal({
+    titulo: 'Dia de jogo',
+    texto: 'Como você quer viver a rodada de hoje?',
+    botoes: [
+      { texto: 'Jogar a partida (escolher as jogadas)', principal: true, acao: () => { fecharModal(); abrirPartida(); } },
+      { texto: 'Simular partida (resultado automático)', acao: () => { fecharModal(); simularPartidaJogador(); } },
+      { texto: 'Ficar de fora (banco de reservas)', acao: () => { fecharModal(); ficarDeFora(); } }
+    ]
+  });
+}
+
+// Você fica no banco: a rodada acontece sem você e perde um pouco de moral
+function ficarDeFora() {
+  estado.moral -= 2;
+  corrigirLimites();
+  registrarFeed('Você ficou no banco de reservas e acompanhou o jogo de longe.', 'partida');
+  simularRodadaSemJogador();
+  avancarSemana();
+}
+
+// Mostra a tela da partida sem abrir o cronômetro (usada na simulação)
+function mostrarTelaPartida() {
+  entrarModoHorizontal();
+  document.getElementById('abas').hidden = true;
+  document.getElementById('tela-carreira').hidden = true;
+  document.getElementById('tela-partida').hidden = false;
+  document.getElementById('painel-momento').hidden = true;
+  document.getElementById('painel-resultado').hidden = true;
+  document.getElementById('log-partida').textContent = '';
+  document.getElementById('placar-casa').textContent = CLUBES[estado.clube].nome;
+  document.getElementById('placar-fora').textContent = 'Visitante FC';
+  window.scrollTo(0, 0);
+}
+
+// Partida simulada: gera o placar e a participação do jogador, sem jogadas decisivas
+function simularPartidaJogador() {
+  partida = criarPartida();
+  const p = partida;
+  const forca = estado.overall / 100;
+  p.golsNos = Math.floor(aleatorio(0, 2 + forca * 3));
+  p.golsEles = Math.floor(aleatorio(0, 3));
+  const chanceGol = 0.15 + forca * 0.25;
+  for (let i = 0; i < p.golsNos; i++) {
+    if (Math.random() < chanceGol) p.golsJogador++;
+    else if (Math.random() < 0.5) p.assistencias++;
+  }
+  p.acertos = Math.round(aleatorio(4, 12));
+  p.erros = Math.round(aleatorio(2, 8));
+  p.minuto = 90;
+  mostrarTelaPartida();
+  registrarLog('Partida simulada. Veja o resultado no apito final.', 'comum');
+  atualizarPlacar();
+  desenharCampo();
+  finalizarPartida();
+}
+
+// Entrevista depois do jogo: a resposta muda moral, relação com o técnico e a imagem
+function mostrarEntrevista(resultado) {
+  const { vitoria, empate, nota, golsJogador } = resultado;
+  const manchete = vitoria ? 'uma vitória' : empate ? 'um empate' : 'uma derrota';
+  const gols = golsJogador ? `, com ${golsJogador} gol(s)` : '';
+  mostrarModal({
+    titulo: 'Entrevista pós-jogo',
+    texto: `Foi ${manchete} e você fez nota ${nota.toFixed(1)}${gols}. Como você responde aos repórteres?`,
+    botoes: [
+      { texto: 'Elogiar os companheiros', acao: () => responderEntrevista(e => {
+          e.moral += 4; e.tecnico += 1;
+          return 'Você elogiou o grupo. Os companheiros gostaram.';
+        }) },
+      { texto: 'Assumir a parte que te cabe', acao: () => responderEntrevista(e => {
+          e.tecnico += 2; e.moral -= 1;
+          return 'Você assumiu a sua parte. O técnico gostou da humildade.';
+        }) },
+      { texto: 'Falar só o necessário', acao: () => responderEntrevista(() => {
+          return 'Você foi curto e evitou polêmicas.';
+        }) },
+      { texto: 'Provocar o adversário', acao: () => responderEntrevista(e => {
+          if (Math.random() < 0.5) { e.moral += 6; return 'A provocação viralizou e a torcida adorou.'; }
+          e.tecnico -= 6; return 'A provocação chegou à comissão técnica, que não gostou.';
+        }) }
+    ]
+  });
+}
+
+function responderEntrevista(efeito) {
+  const mensagem = efeito(estado);
+  corrigirLimites();
+  fecharModal();
+  registrarFeed(mensagem, 'vida');
+  sairDaPartida();
+}
+
+function abrirPartida() {
+  if (bloqueado) return;
+  if (estado.papel !== 'jogador') {
+    simularJogoDirigente();
+    avancarSemana();
+    return;
+  }
+  partida = criarPartida();
+  entrarModoHorizontal();
+  document.getElementById('abas').hidden = true;
+  document.getElementById('tela-carreira').hidden = true;
+  document.getElementById('tela-partida').hidden = false;
+  document.getElementById('painel-momento').hidden = true;
+  document.getElementById('painel-resultado').hidden = true;
+  document.getElementById('log-partida').textContent = '';
+  document.getElementById('placar-casa').textContent = CLUBES[estado.clube].nome;
+  document.getElementById('placar-fora').textContent = 'Visitante FC';
+  registrarLog('Apito inicial. A bola está em jogo!', 'comum');
+  atualizarPlacar();
+  desenharCampo();
+  iniciarTimer();
+  window.scrollTo(0, 0);
+}
+
+function atualizarPlacar() {
+  document.getElementById('placar-texto').textContent = `${partida.golsNos} x ${partida.golsEles}`;
+  document.getElementById('placar-minuto').textContent = `${Math.floor(partida.minuto)}'`;
+}
+
+function registrarLog(texto, tipo = 'comum') {
+  const log = document.getElementById('log-partida');
+  const p = document.createElement('p');
+  p.textContent = texto;
+  if (tipo === 'momento') p.className = 'log-momento';
+  if (tipo === 'gol') p.className = 'log-gol';
+  log.prepend(p);
+}
+
+function iniciarTimer() {
+  pararTimer();
+  partida.timerId = setInterval(tick, INTERVALO_TIMER_MS);
+}
+
+function pararTimer() {
+  if (partida && partida.timerId) {
+    clearInterval(partida.timerId);
+    partida.timerId = null;
+  }
+}
+
+// Cada tique avança o cronômetro e pode gerar gols dos times de fundo
+function tick() {
+  const p = partida;
+  if (!p) return;
+  p.minuto = Math.min(90, p.minuto + MINUTOS_POR_TICK);
+
+  // Gols de outros lances (companheiros e adversário), sem contar as jogadas decisivas
+  const chanceNos = (0.008 + estado.overall / 12000) * MINUTOS_POR_TICK;
+  const chanceEles = 0.011 * MINUTOS_POR_TICK;
+  if (Math.random() < chanceNos) {
+    p.golsNos++;
+    registrarLog(`Gol do seu time aos ${Math.floor(p.minuto)}', marcado por um companheiro.`, 'gol');
+  }
+  if (Math.random() < chanceEles) {
+    p.golsEles++;
+    registrarLog(`Gol do adversário aos ${Math.floor(p.minuto)}'.`, 'comum');
+  }
+  atualizarPlacar();
+
+  // Pausa no primeiro momento decisivo que chegou
+  const momento = p.momentos.find(m => !m.resolvido && p.minuto >= m.minuto);
+  if (momento) {
+    momento.resolvido = true;
+    pausarParaMomento(momento);
+    return;
+  }
+
+  if (p.minuto >= 90) finalizarPartida();
+}
+
+/* ===================================================
+   MOMENTO DECISIVO: ESCOLHA DA AÇÃO
+   =================================================== */
+// Chance de sucesso: depende do overall, do físico, da moral e da ação escolhida
+function calcularChance(opcao, momento) {
+  const e = estado;
+  const habilidade = { chute: 'chute', drible: 'drible', passe: 'passe' }[opcao.tipo];
+  const base = 0.35 + (e.overall / 100) * 0.35 + (e.fisico / 100) * 0.15 + (e.moral / 100) * 0.05
+    + (habilidade ? (e.habilidades[habilidade] - 50) / 400 : 0);
+  return Math.min(0.92, Math.max(0.05, base + opcao.modificador + momento.tipo.bonus));
+}
+
+function pausarParaMomento(momento) {
+  pararTimer();
+  partida.pausado = true;
+  const minuto = Math.floor(momento.minuto);
+  const titulo = `${momento.tipo.texto} aos ${minuto}'!`;
+
+  registrarLog(titulo, 'momento');
+  partida.cena.bola = { ...momento.tipo.bola };
+  partida.cena.mensagem = null;
+  desenharCampo();
+
+  document.getElementById('titulo-momento').textContent = titulo;
+  document.getElementById('texto-momento').textContent = momento.tipo.descricao + ' Escolha a ação:';
+
+  const area = document.getElementById('opcoes-momento');
+  area.textContent = '';
+  OPCOES_TATICAS.forEach(opcao => {
+    const chance = calcularChance(opcao, momento);
+    const botao = document.createElement('button');
+    botao.className = 'botao-opcao';
+    const nome = document.createElement('span');
+    nome.textContent = opcao.texto;
+    const pct = document.createElement('strong');
+    pct.textContent = Math.round(chance * 100) + '%';
+    botao.append(nome, pct);
+    botao.onclick = () => executarAcao(opcao, momento, chance);
+    area.append(botao);
+  });
+
+  document.getElementById('painel-momento').hidden = false;
+}
+
+function executarAcao(opcao, momento, chance) {
+  document.getElementById('painel-momento').hidden = true;
+  const sucesso = Math.random() < chance;
+  const trajeto = montarTrajeto(opcao, sucesso, momento.tipo.bola);
+  animarBola(trajeto, () => resolverAcao(opcao, momento, sucesso, trajeto));
+}
+
+/* Pontos percorridos pela bola em cada ação.
+   Sucesso: vai ao gol (ou ao companheiro, no passe). Falha: é defendida ou roubada. */
+function montarTrajeto(opcao, sucesso, inicio) {
+  const origem = { x: inicio.x, y: inicio.y };
+  if (opcao.tipo === 'chute') {
+    return sucesso
+      ? [origem, { x: 0.985, y: 0.44 }]
+      : [origem, { x: POSICOES.goleiro.x, y: 0.58 }, { x: 0.90, y: 0.66 }];
+  }
+  if (opcao.tipo === 'drible') {
+    return sucesso
+      ? [origem, POSICOES.voce, { x: 0.985, y: 0.5 }]
+      : [origem, { x: 0.8, y: 0.5 }];
+  }
+  // passe
+  return sucesso
+    ? [origem, POSICOES.companheiro, { x: 0.985, y: 0.42 }]
+    : [origem, { x: 0.79, y: 0.33 }];
+}
+
+// Posição da bola ao longo de um trajeto com pontos; t vai de 0 a 1
+function posicaoNoTrajeto(pontos, t) {
+  const suave = 1 - (1 - t) * (1 - t);   // desaceleração no final
+  const segmentos = pontos.length - 1;
+  const seg = suave * segmentos;
+  const i = Math.min(segmentos - 1, Math.floor(seg));
+  const u = seg - i;
+  const a = pontos[i];
+  const b = pontos[i + 1];
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+}
+
+// Animação de 1 segundo: a bola percorre o trajeto no canvas
+function animarBola(trajeto, aoTerminar) {
+  const cena = partida.cena;
+  const inicioTempo = performance.now();
+  let concluida = false;
+
+  // Encerra a animação uma única vez, desenhando a bola na posição final
+  const finalizar = () => {
+    if (concluida) return;
+    concluida = true;
+    clearInterval(intervalo);
+    cena.bola = { ...trajeto[trajeto.length - 1] };
+    desenharCampo();
+    aoTerminar();
+  };
+
+  // setInterval em vez de requestAnimationFrame: o rAF pode não ser chamado
+  // em abas ocultas ou em navegadores embutidos, travando a partida
+  const intervalo = setInterval(() => {
+    const t = Math.min(1, (performance.now() - inicioTempo) / DURACAO_ANIMACAO_MS);
+    cena.bola = posicaoNoTrajeto(trajeto, t);
+    desenharCampo();
+    if (t >= 1) finalizar();
+  }, 16);
+
+  // Segurança: a animação termina mesmo que o intervalo seja atrasado
+  setTimeout(finalizar, DURACAO_ANIMACAO_MS + 200);
+}
+
+// Aplica o resultado da jogada, atualiza o placar e retoma o cronômetro
+function resolverAcao(opcao, momento, sucesso, trajeto) {
+  const p = partida;
+  const minuto = Math.floor(momento.minuto);
+  const fim = trajeto[trajeto.length - 1];
+
+  if (sucesso) {
+    p.acertos++;
+    p.golsNos++;
+    if (opcao.tipo === 'passe') {
+      p.assistencias++;
+      registrarLog(`Passe certeiro aos ${minuto}'. Seu companheiro marcou! Assistência sua.`, 'gol');
+    } else {
+      p.golsJogador++;
+      registrarLog(`GOL seu aos ${minuto}'! ${opcao.texto} deu certo.`, 'gol');
+    }
+    p.cena.mensagem = 'GOL!';
+    tocar('gol');
+  } else {
+    p.erros++;
+    const motivo = {
+      chute: 'O goleiro defendeu a finalização.',
+      drible: 'O marcador roubou a bola no meio do drible.',
+      passe: 'O passe foi interceptado pela defesa.'
+    }[opcao.tipo];
+    registrarLog(`A jogada falhou aos ${minuto}'. ${motivo}`, 'comum');
+    p.cena.mensagem = opcao.tipo === 'chute' ? 'Defendida!' : 'Desarmado!';
+  }
+
+  p.cena.bola = { ...fim };
+  atualizarPlacar();
+  desenharCampo();
+
+  setTimeout(() => {
+    p.cena.mensagem = null;
+    p.cena.bola = null;
+    p.pausado = false;
+    desenharCampo();
+    if (p.minuto >= 90) finalizarPartida();
+    else iniciarTimer();
+  }, 1300);
+}
+
+/* ===================================================
+   FIM DA PARTIDA: NOTA, SALÁRIO E RELAÇÕES
+   =================================================== */
+function finalizarPartida() {
+  pararTimer();
+  const p = partida;
+  p.minuto = 90;
+  atualizarPlacar();
+  const e = estado;
+
+  const vitoria = p.golsNos > p.golsEles;
+  const empate = p.golsNos === p.golsEles;
+
+  // Nota de 0 a 10 com base nos lances, no overall e nos erros
+  let nota = 6 + p.golsJogador * 1.2 + p.assistencias * 0.6 + p.acertos * 0.1 - p.erros * 0.25 + (e.overall - 50) / 60;
+  nota = Math.round(limitar(nota, 0, 10) * 10) / 10;
+
+  // Efeitos da partida: bônus de "Exigir uma chance", notas, confiança do treinador, prestígio e meta
+  if (e.chanceExigida > 0) { nota = Math.min(10, nota + 0.5); e.chanceExigida--; }
+  e.ultimasNotas = [nota, ...e.ultimasNotas].slice(0, 5);
+  e.confiancaTreinador = limitar(e.confiancaTreinador + (nota - 6) * 3);
+  if (vitoria) e.prestigio = limitar(e.prestigio + 1);
+  e.metaTecnico++;
+  if (e.metaTecnico >= 5) {
+    e.metaTecnico = 0;
+    e.tecnico = limitar(e.tecnico + 5);
+    registrarFeed('Você cumpriu a meta de partidas pedida pelo treinador.', 'evento');
+  }
+
+  // Salário ganho por jogo, com bônus por gols, assistências e vitória
+  const salario = Math.round((3000 + e.overall * 40 + p.golsJogador * 4000 + p.assistencias * 2000 + (vitoria ? 2000 : 0)) * e.multiplicadorSalario);
+
+  // Bilheteria: a partida rende ingressos, mais com vitória
+  const bilheteria = vitoria ? 3000 : empate ? 1500 : 1000;
+  e.dinheiro += bilheteria;
+  e.ultimaBilheteria = bilheteria;
+  e.ultimoSalario = salario;
+  e.energia = limitar(e.energia - 20);
+  e.assistencias += p.assistencias;
+  e.notasTemporada.push(nota);
+  const moralAntes = e.moral;
+  const tecnicoAntes = e.tecnico;
+
+  e.dinheiro += salario;
+  e.moral += (nota - 6) * 2 + (vitoria ? 3 : empate ? 0 : -2);
+  e.tecnico += nota >= 7 ? 4 : nota >= 6 ? 1 : -3;
+  e.overall += 0.3 + p.golsJogador * 0.2 + p.assistencias * 0.1;
+  e.fisico -= 18;
+  e.jogos++;
+  e.gols += p.golsJogador;
+  e.jogosCarreira++;
+  e.golsCarreira += p.golsJogador;
+  corrigirLimites();
+
+  const resultadoTexto = vitoria ? 'Vitória' : empate ? 'Empate' : 'Derrota';
+  registrarFeed(
+    `${resultadoTexto} por ${p.golsNos} x ${p.golsEles}. Nota ${nota.toFixed(1)}, ${p.golsJogador} gol(s) e ${p.assistencias} assistência(s). Você ganhou ${formatarDinheiro(salario)}.`,
+    'partida'
+  );
+
+  // Risco de lesão no fim do jogo, maior quando o físico está baixo
+  if (Math.random() < (0.08 + (e.fisico < 40 ? 0.1 : 0)) * multDificuldade().lesao) {
+    e.lesao = Math.floor(aleatorio(2, 5)) + 1;
+    registrarFeed('Você sentiu uma pancada forte no tornozelo. O departamento médico pediu afastamento por algumas semanas.', 'evento');
+  }
+
+  // Preenche o painel de resultado
+  document.getElementById('nota-final').textContent = nota.toFixed(1);
+  const linhas = document.getElementById('linhas-resultado');
+  linhas.textContent = '';
+  const dados = [
+    ['Placar final', `${p.golsNos} x ${p.golsEles}`],
+    ['Gols', p.golsJogador],
+    ['Assistências', p.assistencias],
+    ['Ganho de salário', formatarDinheiro(salario)],
+    ['Moral', `${Math.round(moralAntes)} → ${Math.round(e.moral)}`],
+    ['Relação com o Técnico', `${Math.round(tecnicoAntes)} → ${Math.round(e.tecnico)}`]
+  ];
+  dados.forEach(([rotulo, valor]) => {
+    const linha = document.createElement('div');
+    linha.className = 'resultado-linha';
+    const span = document.createElement('span');
+    span.textContent = rotulo;
+    const strong = document.createElement('strong');
+    strong.textContent = valor;
+    linha.append(span, strong);
+    linhas.append(linha);
+  });
+
+  document.getElementById('painel-resultado').hidden = false;
+  document.getElementById('painel-momento').hidden = true;
+  p.resultado = { vitoria, empate, nota, golsJogador: p.golsJogador };
+  tocar('apito');
+  registrarLog('Apito final!', 'momento');
+}
+
+// Depois do apito final, a entrevista vem antes de voltar ao menu
+function voltarAoMenu() {
+  const resultado = partida ? partida.resultado : null;
+  if (resultado) {
+    mostrarEntrevista(resultado);
+    return;
+  }
+  sairDaPartida();
+}
+
+// Tenta tela cheia e orientação horizontal; em navegadores que não permitem, o layout horizontal já funciona sozinho
+function entrarModoHorizontal() {
+  try {
+    const el = document.documentElement;
+    const pedido = el.requestFullscreen ? el.requestFullscreen() : Promise.reject();
+    Promise.resolve(pedido)
+      .then(() => screen.orientation && screen.orientation.lock('landscape'))
+      .catch(() => {});
+  } catch (e) { /* navegador sem suporte */ }
+}
+
+function sairModoHorizontal() {
+  try {
+    if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* navegador sem suporte */ }
+}
+
+function sairDaPartida() {
+  sairModoHorizontal();
+  document.getElementById('tela-partida').hidden = true;
+  mostrarAba('inicio');
+  partida = null;
+  window.scrollTo(0, 0);
+  avancarSemana();
+}
+
+/* ===================================================
+   DESENHO NO CANVAS
+   =================================================== */
+function desenharCampo() {
+  const cena = partida ? partida.cena : { bola: null, mensagem: null };
+  ctx.clearRect(0, 0, LARGURA, ALTURA);
+
+  // Gramado com listras verticais
+  const faixas = 10;
+  for (let i = 0; i < faixas; i++) {
+    ctx.fillStyle = i % 2 ? '#1f5c3b' : '#1a4f33';
+    ctx.fillRect(i * LARGURA / faixas, 0, LARGURA / faixas, ALTURA);
+  }
+
+  // Linhas do campo
+  const margem = 14;
+  ctx.strokeStyle = '#eaf2e9';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(margem, margem, LARGURA - 2 * margem, ALTURA - 2 * margem);   // contorno
+  ctx.beginPath();
+  ctx.moveTo(LARGURA / 2, margem);
+  ctx.lineTo(LARGURA / 2, ALTURA - margem);                                    // meio-campo
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(LARGURA / 2, ALTURA / 2, ALTURA * 0.16, 0, Math.PI * 2);             // círculo central
+  ctx.stroke();
+  ctx.strokeRect(LARGURA - margem - 150, ALTURA * 0.2, 150, ALTURA * 0.6);     // grande área
+  ctx.strokeRect(LARGURA - margem - 60, ALTURA * 0.36, 60, ALTURA * 0.28);     // pequena área
+
+  // Gol
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.fillRect(LARGURA - margem, ALTURA * 0.4, 10, ALTURA * 0.2);
+
+  // Companheiros em azul claro
+  desenharJogador(POSICOES.companheiro.x, POSICOES.companheiro.y, '#7fb6e6');
+  POSICOES.companheiros.forEach(p => desenharJogador(p.x, p.y, '#7fb6e6'));
+
+  // Defensores e goleiro em vermelho
+  POSICOES.defensores.forEach(p => desenharJogador(p.x, p.y, '#e0493d'));
+  desenharJogador(POSICOES.goleiro.x, POSICOES.goleiro.y, '#e0493d');
+
+  // Seu jogador em destaque, com anel dourado
+  desenharJogador(POSICOES.voce.x, POSICOES.voce.y, '#f4c04a', true);
+
+  // Bola
+  if (cena.bola) {
+    ctx.beginPath();
+    ctx.arc(px(cena.bola.x), py(cena.bola.y), 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#0b1110';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Mensagem grande sobre a jogada (GOL!, Defendida!, etc.)
+  if (cena.mensagem) {
+    ctx.font = 'bold 64px Palatino, Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = cena.mensagem === 'GOL!' ? '#f4c04a' : '#ffffff';
+    ctx.fillText(cena.mensagem, LARGURA / 2, ALTURA / 2);
+    ctx.shadowBlur = 0;
+  }
+}
+
+// Desenha um jogador como círculo; o destaque ganha um anel e o rótulo "Você"
+function desenharJogador(x, y, cor, destaque = false) {
+  const raio = destaque ? 13 : 11;
+  ctx.beginPath();
+  ctx.arc(px(x), py(y), raio, 0, Math.PI * 2);
+  ctx.fillStyle = cor;
+  ctx.fill();
+  ctx.strokeStyle = destaque ? '#ffffff' : '#0b1110';
+  ctx.lineWidth = destaque ? 3 : 2;
+  ctx.stroke();
+
+  if (destaque) {
+    ctx.font = 'bold 22px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('Você', px(x), py(y) - raio - 4);
+  }
+}
+
+/* ===================================================
+   LIGAÇÃO DOS BOTÕES E INICIALIZAÇÃO
+   =================================================== */
+document.getElementById('btn-treinar').onclick = treinar;
+document.getElementById('btn-descansar').onclick = descansar;
+document.getElementById('btn-jogar').onclick = escolherModoPartida;
+document.getElementById('btn-voltar').onclick = voltarAoMenu;
+document.getElementById('btn-nova-carreira').onclick = confirmarNovaCarreira;
+document.getElementById('btn-ajuda').onclick = mostrarAjuda;
+document.getElementById('btn-config').onclick = mostrarConfiguracoes;
+document.getElementById('btn-proximo-dia').onclick = () => { if (!bloqueado && !partida) passarDia(); };
+document.querySelectorAll('.aba-botao').forEach(b => b.onclick = () => mostrarAba(b.dataset.aba));
+
+// Enter no campo do nome confirma o início da carreira
+document.getElementById('modal-campo').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') {
+    const principal = document.querySelector('#modal-botoes .principal');
+    if (principal) principal.click();
+  }
+});
+
+carregarConfig();
+const salvo = carregarJogo();
+if (salvo && typeof salvo.nome === 'string') {
+  estado = Object.assign(criarEstadoInicial(salvo.nome), salvo);
+  bloqueado = false;
+  renderizarTudo();
+} else {
+  renderizarTudo();
+  iniciarNovoJogo();
+}
+</script>
+</body>
+</html>
